@@ -4,43 +4,21 @@ allow-lan: false
 mode: rule
 log-level: info
 proxies:
-- name: NL-01-vless
-  server: 188.114.99.7
-  port: 443
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn: &id001
-  - h2
-  skip-cert-verify: false
-  servername: v1.k03.ccwu.cc
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts: &id002
-    path: /
-    host: v1.k03.ccwu.cc
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: DE-01-vless
-  server: 172.64.68.219
-  port: 2053
+- name: US-01-vless
+  server: 103.31.4.41
+  port: 8443
   type: vless
   uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
   tls: true
   alpn:
   - h2
   skip-cert-verify: false
-  servername: v4.k04.us.ci
+  servername: v2.k03.de5.net
   client-fingerprint: chrome
   network: xhttp
   xhttp-opts:
     path: /
-    host: v4.k04.us.ci
+    host: v2.k03.de5.net
     mode: stream-one
     x-padding-header: f14dc5
     x-padding-key: _20446e
@@ -49,51 +27,7 @@ proxies:
     x-padding-placement: queryInHeader
   udp: true
 - name: SG-01-vless
-  server: 104.18.46.53
-  port: 2083
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v5.k05.ccwu.cc
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v5.k05.ccwu.cc
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: US-01-vless
-  server: kali.download
-  port: 2087
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v5.k05.ccwu.cc
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v5.k05.ccwu.cc
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-02-vless
-  server: openai.com
+  server: 172.64.154.8
   port: 2053
   type: vless
   uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
@@ -101,12 +35,12 @@ proxies:
   alpn:
   - h2
   skip-cert-verify: false
-  servername: v6.k05.de5.net
+  servername: v2.k03.de5.net
   client-fingerprint: chrome
   network: xhttp
   xhttp-opts:
     path: /
-    host: v6.k05.de5.net
+    host: v2.k03.de5.net
     mode: stream-one
     x-padding-header: f14dc5
     x-padding-key: _20446e
@@ -114,7 +48,7 @@ proxies:
     x-padding-obfs-mode: true
     x-padding-placement: queryInHeader
   udp: true
-- name: DE-02-vless
+- name: DE-01-vless
   server: 172.67.69.207
   port: 443
   type: vless
@@ -123,12 +57,12 @@ proxies:
   alpn:
   - h2
   skip-cert-verify: false
-  servername: v1.k03.ccwu.cc
+  servername: v2.k03.de5.net
   client-fingerprint: chrome
   network: xhttp
   xhttp-opts:
     path: /
-    host: v1.k03.ccwu.cc
+    host: v2.k03.de5.net
     mode: stream-one
     x-padding-header: f14dc5
     x-padding-key: _20446e
@@ -136,194 +70,27 @@ proxies:
     x-padding-obfs-mode: true
     x-padding-placement: queryInHeader
   udp: true
-- name: DE-03-vless
-  server: 104.24.163.67
-  port: 2087
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v3.k03.cc.cd
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v3.k03.cc.cd
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-03-vless
-  server: 172.64.156.231
-  port: 2053
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v3.k03.cc.cd
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v3.k03.cc.cd
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-04-vless
-  server: 172.64.158.69
-  port: 2087
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v6.k05.de5.net
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v6.k05.de5.net
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-05-vless
-  server: 172.64.146.9
-  port: 8443
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v6.k05.de5.net
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v6.k05.de5.net
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-06-vless
-  server: 104.18.33.19
-  port: 2083
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v3.k03.cc.cd
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v3.k03.cc.cd
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-07-vless
-  server: 188.164.248.172
-  port: 2083
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v4.k04.us.ci
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v4.k04.us.ci
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-08-vless
-  server: 172.64.229.112
-  port: 2083
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v5.k05.ccwu.cc
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v5.k05.ccwu.cc
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-09-vless
-  server: 104.18.34.165
-  port: 2096
-  type: vless
-  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
-  tls: true
-  alpn:
-  - h2
-  skip-cert-verify: false
-  servername: v5.k05.ccwu.cc
-  client-fingerprint: chrome
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: v5.k05.ccwu.cc
-    mode: stream-one
-    x-padding-header: f14dc5
-    x-padding-key: _20446e
-    x-padding-method: tokenish
-    x-padding-obfs-mode: true
-    x-padding-placement: queryInHeader
-  udp: true
-- name: SG-10-vless
+- name: NL-01-vless
   server: 188.114.99.7
   port: 443
   type: vless
   uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
   tls: true
-  alpn: *id001
+  alpn:
+  - h2
   skip-cert-verify: false
-  servername: v1.k03.ccwu.cc
+  servername: v2.k03.de5.net
   client-fingerprint: chrome
   network: xhttp
-  xhttp-opts: *id002
+  xhttp-opts:
+    path: /
+    host: v2.k03.de5.net
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
   udp: true
 - name: 独享日本-07
   type: vmess
@@ -422,21 +189,10 @@ proxy-groups:
 - name: PROXY
   type: select
   proxies:
-  - NL-01-vless
-  - DE-01-vless
-  - SG-01-vless
   - US-01-vless
-  - SG-02-vless
-  - DE-02-vless
-  - DE-03-vless
-  - SG-03-vless
-  - SG-04-vless
-  - SG-05-vless
-  - SG-06-vless
-  - SG-07-vless
-  - SG-08-vless
-  - SG-09-vless
-  - SG-10-vless
+  - SG-01-vless
+  - DE-01-vless
+  - NL-01-vless
   - 独享日本-07
   - 独享马来-08
   - 独享韩国or-05
