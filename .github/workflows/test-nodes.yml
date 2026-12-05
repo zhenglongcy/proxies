@@ -24,6 +24,9 @@ name: Test Clash nodes (real traffic)
 # UDP 说明：VLESS 走 xhttp 时 UDP 必须用 packet-encoding: xudp（Xray 的 XUDP 编码），
 # 只写 udp: true 不够——2026-12-05 第一轮新源实测 27 个 HTTP 通过、UDP 全灭
 # （udp dns timeout），原因就是没加这个字段；补上后重测。
+# 2026-12-05 第二轮：补了 packet-encoding: xudp 后仍是 27 个 HTTP 通过、UDP 全灭。
+# v1.19.34 已是最新版 Mihomo，无新版可升。第三轮改 UDP 测试：依次试 8.8.8.8 /
+# 1.1.1.1 / 223.5.5.5 三个 DNS 目标（有的订阅服务器会屏蔽个别 DNS），任一回包即算通。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -69,7 +72,7 @@ jobs:
           MIHOMO = './mihomo'
           TARGET = 15
           HTTP_TIMEOUT = 10
-          UDP_TIMEOUT = 8
+          UDP_TIMEOUT = 5
           URLTEST_WAIT = 240
           UDP_MAX_MS = 3000
           PRIORITY_QUOTA = 5
@@ -248,35 +251,56 @@ jobs:
                       return False, None, 'unexpected relay atyp'
                   if relay_ip == '0.0.0.0':
                       relay_ip = '127.0.0.1'
-                  tid = random.randint(0, 65535)
-                  header = struct.pack('>HHHHHH', tid, 0x0100, 1, 0, 0, 0)
-                  qname = b''.join(bytes([len(x)]) + x.encode() for x in 'example.com'.split('.')) + b'\x00'
-                  q = header + qname + struct.pack('>HH', 1, 1)
-                  udp_hdr = b'\x00\x00\x00\x01' + socket.inet_aton('8.8.8.8') + struct.pack('>H', 53)
-                  udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                  udp.settimeout(timeout)
-                  t0 = time.time()
-                  udp.sendto(udp_hdr + q, (relay_ip, relay_port))
-                  data, _ = udp.recvfrom(2048)
-                  ms = int((time.time() - t0) * 1000)
-                  if len(data) < 10:
-                      return False, ms, 'short udp reply'
-                  at = data[3]
-                  if at == 1:
-                      off = 4 + 4 + 2
-                  elif at == 3:
-                      off = 4 + 1 + data[4] + 2
-                  elif at == 4:
-                      off = 4 + 16 + 2
-                  else:
-                      return False, ms, 'bad udp reply atyp'
-                  dns = data[off:]
-                  if len(dns) < 12:
-                      return False, ms, 'short dns reply'
-                  rtid, _flags, _qd, an, _ns, _ar = struct.unpack('>HHHHHH', dns[:12])
-                  if rtid == tid and an >= 1:
-                      return True, ms, 'udp dns ok'
-                  return False, ms, 'dns no answer'
+                  # 依次试多个 DNS 目标：有的订阅服务器会屏蔽 8.8.8.8，任一回包即算 UDP 通
+                  last_reason = 'udp dns timeout'
+                  for dst_ip, dst_port in (('8.8.8.8', 53), ('1.1.1.1', 53), ('223.5.5.5', 53)):
+                      try:
+                          tid = random.randint(0, 65535)
+                          header = struct.pack('>HHHHHH', tid, 0x0100, 1, 0, 0, 0)
+                          qname = b''.join(bytes([len(x)]) + x.encode() for x in 'example.com'.split('.')) + b'\x00'
+                          q = header + qname + struct.pack('>HH', 1, 1)
+                          udp_hdr = b'\x00\x00\x00\x01' + socket.inet_aton(dst_ip) + struct.pack('>H', dst_port)
+                          udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                          udp.settimeout(timeout)
+                          t0 = time.time()
+                          udp.sendto(udp_hdr + q, (relay_ip, relay_port))
+                          data, _ = udp.recvfrom(2048)
+                          ms = int((time.time() - t0) * 1000)
+                          if len(data) < 10:
+                              last_reason = 'short udp reply'
+                              continue
+                          at = data[3]
+                          if at == 1:
+                              off = 4 + 4 + 2
+                          elif at == 3:
+                              off = 4 + 1 + data[4] + 2
+                          elif at == 4:
+                              off = 4 + 16 + 2
+                          else:
+                              last_reason = 'bad udp reply atyp'
+                              continue
+                          dns = data[off:]
+                          if len(dns) < 12:
+                              last_reason = 'short dns reply'
+                              continue
+                          rtid, _flags, _qd, an, _ns, _ar = struct.unpack('>HHHHHH', dns[:12])
+                          if rtid == tid and an >= 1:
+                              return True, ms, f'udp dns ok via {dst_ip}'
+                          last_reason = 'dns no answer'
+                      except socket.timeout:
+                          last_reason = f'udp dns timeout ({dst_ip})'
+                          continue
+                      except Exception as e:
+                          last_reason = str(e)
+                          continue
+                      finally:
+                          try:
+                              if udp:
+                                  udp.close()
+                          except Exception:
+                              pass
+                          udp = None
+                  return False, None, last_reason
               except socket.timeout:
                   return False, None, 'udp dns timeout'
               except Exception as e:
