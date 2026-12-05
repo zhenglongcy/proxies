@@ -3,6 +3,9 @@ name: Test Clash nodes (real traffic)
 # 每天北京时间 07:30（UTC 23:30）+ 手动触发。
 # 在 GitHub-hosted runner 的干净网络上，用 Mihomo 对每个候选节点做真实流量测试，
 # 只把通过测试的节点写进 clash.yaml。替代本 VM 上测不准的检查（VM 出口透明代理会拦截直连）。
+# 通过标准 = HTTP 204 通过 + UDP 通过（WhatsApp 通话需要 UDP relay）。
+# UDP 办法：经 Mihomo SOCKS5(7891) 做 UDP ASSOCIATE，向 8.8.8.8:53 发 DNS 查询，
+# 收到带答案的 DNS 回包即证明 UDP 能经该节点中继到公网并返回。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -14,16 +17,15 @@ permissions:
 jobs:
   test-nodes:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Download Mihomo (latest release)
         run: |
           TAG=$(curl -s https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
           echo "mihomo tag: $TAG"
-          curl -sL -o mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-linux-amd64-${TAG}.gz"
-          gunzip mihomo.gz
-          chmod +x "mihomo-linux-amd64-${TAG}"
-          mv "mihomo-linux-amd64-${TAG}" mihomo
+          curl -fsSL -o mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-linux-amd64-${TAG}.gz"
+          gzip -dc mihomo.gz > mihomo
+          chmod +x mihomo
           ./mihomo -v
 
       - name: Download free18 node pool
@@ -35,14 +37,15 @@ jobs:
       - name: Write test script
         run: |
           cat > test_nodes.py << 'PYEOF'
-          import json, subprocess, time, sys, socket
+          import json, subprocess, time, sys, socket, random, struct
           import yaml
 
           POOL = 'pool.yaml'
           MIHOMO = './mihomo'
           TARGET = 15
           MAX_TEST = 40
-          TIMEOUT = 10
+          HTTP_TIMEOUT = 10
+          UDP_TIMEOUT = 8
 
           BAD = ('电报', '日期', '免费VPN', '每天更新', '请加', '失联', '订阅', '机场')
           FLAGS = {'🇯🇵': 'JP', '🇭🇰': 'HK', '🇸🇬': 'SG', '🇹🇼': 'TW', '🇰🇷': 'KR', '🇺🇸': 'US'}
@@ -61,9 +64,82 @@ jobs:
           def type_rank(t):
               return {'vless': 0, 'trojan': 1, 'ss': 2}[t]
 
+          def udp_test(timeout=UDP_TIMEOUT):
+              """WhatsApp 需要 UDP 通话：经 Mihomo SOCKS5(7891) 做 UDP ASSOCIATE，
+              向 8.8.8.8:53 发一个 DNS 查询包，能收到带答案的 DNS 回包即 UDP relay 通。"""
+              tcp = None
+              udp = None
+              try:
+                  tcp = socket.create_connection(('127.0.0.1', 7891), timeout=5)
+                  tcp.sendall(b'\x05\x01\x00')
+                  resp = tcp.recv(2)
+                  if resp != b'\x05\x00':
+                      return False, None, 'socks5 greeting rejected'
+                  tcp.sendall(b'\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00')
+                  r = tcp.recv(10)
+                  if len(r) < 10 or r[0] != 5 or r[1] != 0:
+                      return False, None, 'udp associate rejected'
+                  atyp = r[3]
+                  if atyp == 1:
+                      relay_ip = socket.inet_ntoa(r[4:8])
+                      relay_port = struct.unpack('>H', r[8:10])[0]
+                  elif atyp == 3:
+                      ln = r[4]
+                      relay_ip = r[5:5 + ln].decode()
+                      relay_port = struct.unpack('>H', r[5 + ln:7 + ln])[0]
+                  else:
+                      return False, None, 'unexpected relay atyp'
+                  if relay_ip == '0.0.0.0':
+                      relay_ip = '127.0.0.1'
+                  tid = random.randint(0, 65535)
+                  header = struct.pack('>HHHHHH', tid, 0x0100, 1, 0, 0, 0)
+                  qname = b''.join(bytes([len(x)]) + x.encode() for x in 'example.com'.split('.')) + b'\x00'
+                  q = header + qname + struct.pack('>HH', 1, 1)
+                  udp_hdr = b'\x00\x00\x00\x01' + socket.inet_aton('8.8.8.8') + struct.pack('>H', 53)
+                  udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                  udp.settimeout(timeout)
+                  t0 = time.time()
+                  udp.sendto(udp_hdr + q, (relay_ip, relay_port))
+                  data, _ = udp.recvfrom(2048)
+                  ms = int((time.time() - t0) * 1000)
+                  if len(data) < 10:
+                      return False, ms, 'short udp reply'
+                  at = data[3]
+                  if at == 1:
+                      off = 4 + 4 + 2
+                  elif at == 3:
+                      off = 4 + 1 + data[4] + 2
+                  elif at == 4:
+                      off = 4 + 16 + 2
+                  else:
+                      return False, ms, 'bad udp reply atyp'
+                  dns = data[off:]
+                  if len(dns) < 12:
+                      return False, ms, 'short dns reply'
+                  rtid, _flags, _qd, an, _ns, _ar = struct.unpack('>HHHHHH', dns[:12])
+                  if rtid == tid and an >= 1:
+                      return True, ms, 'udp dns ok'
+                  return False, ms, 'dns no answer'
+              except socket.timeout:
+                  return False, None, 'udp dns timeout'
+              except Exception as e:
+                  return False, None, str(e)
+              finally:
+                  try:
+                      if udp:
+                          udp.close()
+                  except Exception:
+                      pass
+                  try:
+                      if tcp:
+                          tcp.close()
+                  except Exception:
+                      pass
+
           def test_one(proxy):
               cfg = {
                   'mixed-port': 7890,
+                  'socks-port': 7891,
                   'allow-lan': False,
                   'mode': 'rule',
                   'log-level': 'warning',
@@ -88,21 +164,31 @@ jobs:
                       except OSError:
                           pass
                   if not up:
-                      return False, None, 'mihomo did not start'
+                      return {'http_status': 'fail', 'http_latency_ms': None, 'http_reason': 'mihomo did not start',
+                              'udp_status': 'fail', 'udp_latency_ms': None, 'udp_reason': 'skipped'}
                   t0 = time.time()
                   r = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
-                                      '-x', 'http://127.0.0.1:7890', '--max-time', str(TIMEOUT),
+                                      '-x', 'http://127.0.0.1:7890', '--max-time', str(HTTP_TIMEOUT),
                                       'https://www.gstatic.com/generate_204'],
-                                     capture_output=True, text=True, timeout=TIMEOUT + 5)
-                  ms = int((time.time() - t0) * 1000)
+                                     capture_output=True, text=True, timeout=HTTP_TIMEOUT + 5)
+                  http_ms = int((time.time() - t0) * 1000)
                   code = r.stdout.strip()
-                  if code == '204':
-                      return True, ms, 'ok'
-                  return False, ms, 'http ' + (code or 'none')
+                  http_ok = (code == '204')
+                  http_reason = 'ok' if http_ok else 'http ' + (code or 'none')
+                  if http_ok:
+                      udp_ok, udp_ms, udp_reason = udp_test()
+                  else:
+                      udp_ok, udp_ms, udp_reason = False, None, 'skipped (http failed)'
+                  return {'http_status': 'pass' if http_ok else 'fail', 'http_latency_ms': http_ms,
+                          'http_reason': http_reason,
+                          'udp_status': 'pass' if udp_ok else 'fail', 'udp_latency_ms': udp_ms,
+                          'udp_reason': udp_reason}
               except subprocess.TimeoutExpired:
-                  return False, TIMEOUT * 1000, 'curl timeout'
+                  return {'http_status': 'fail', 'http_latency_ms': HTTP_TIMEOUT * 1000, 'http_reason': 'curl timeout',
+                          'udp_status': 'fail', 'udp_latency_ms': None, 'udp_reason': 'skipped'}
               except Exception as e:
-                  return False, None, str(e)
+                  return {'http_status': 'fail', 'http_latency_ms': None, 'http_reason': str(e),
+                          'udp_status': 'fail', 'udp_latency_ms': None, 'udp_reason': 'skipped'}
               finally:
                   proc.terminate()
                   try:
@@ -145,15 +231,21 @@ jobs:
               for i, p in enumerate(cands[:MAX_TEST]):
                   if len(passed) >= TARGET:
                       break
-                  ok, ms, reason = test_one(p)
+                  t = test_one(p)
+                  ok = (t['http_status'] == 'pass' and t['udp_status'] == 'pass')
                   rec = {'name': str(p.get('name')), 'server': str(p.get('server')),
                          'port': int(p.get('port')), 'type': p.get('type'),
                          'region': region_of(str(p.get('name', ''))),
-                         'status': 'pass' if ok else 'fail', 'latency_ms': ms, 'reason': reason}
+                         'status': 'pass' if ok else 'fail',
+                         'latency_ms': t['http_latency_ms'],
+                         'http_status': t['http_status'], 'http_latency_ms': t['http_latency_ms'],
+                         'http_reason': t['http_reason'],
+                         'udp_status': t['udp_status'], 'udp_latency_ms': t['udp_latency_ms'],
+                         'udp_reason': t['udp_reason']}
                   results.append(rec)
-                  print(f"[{i+1}] {rec['type']} {rec['server']}:{rec['port']} {rec['name']} -> {rec['status']} {ms}ms {reason}", flush=True)
+                  print(f"[{i+1}] {rec['type']} {rec['server']}:{rec['port']} {rec['name']} -> http {t['http_status']} {t['http_latency_ms']}ms ({t['http_reason']}) | udp {t['udp_status']} {t['udp_latency_ms']}ms ({t['udp_reason']})", flush=True)
                   if ok:
-                      passed.append((ms, p))
+                      passed.append((t['http_latency_ms'], p))
               passed.sort(key=lambda x: x[0])
               final_items = []
               for j, (ms, p) in enumerate(passed[:TARGET], 1):
