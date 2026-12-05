@@ -78,16 +78,56 @@ jobs:
               except Exception:
                   return None
 
-          def api_select(name):
+          def udp_only_test(proxy):
+              """UDP 单测：为单个节点起一个单独的 Mihomo 实例（串行，之前串行版已验证可行），
+              经它的 SOCKS5(7891) 做 UDP ASSOCIATE 验证。"""
+              cfg = {
+                  'mixed-port': 7890,
+                  'socks-port': 7891,
+                  'allow-lan': False,
+                  'mode': 'rule',
+                  'log-level': 'warning',
+                  'external-controller': '127.0.0.1:9090',
+                  'dns': {'enable': True, 'ipv6': False,
+                          'listen': '127.0.0.1:1053',
+                          'nameserver': ['223.5.5.5', '8.8.8.8']},
+                  'proxies': [proxy],
+                  'proxy-groups': [{'name': 'PROXY', 'type': 'select', 'proxies': [proxy['name']]}],
+                  'rules': ['MATCH,PROXY'],
+              }
+              with open('test-config-one.yaml', 'w') as f:
+                  yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+              log_f = open('test-mihomo-one.log', 'w')
+              pr = subprocess.Popen([MIHOMO, '-f', 'test-config-one.yaml'],
+                                    stdout=log_f, stderr=subprocess.STDOUT)
               try:
-                  req = urllib.request.Request(
-                      CTL + '/proxies/PROXY',
-                      data=json.dumps({'name': name}).encode(),
-                      headers={'Content-Type': 'application/json'}, method='PATCH')
-                  with urllib.request.urlopen(req, timeout=10) as r:
-                      return r.status in (200, 204)
-              except Exception:
-                  return False
+                  up = False
+                  for _ in range(10):
+                      time.sleep(0.5)
+                      if pr.poll() is not None:
+                          break
+                      try:
+                          s = socket.create_connection(('127.0.0.1', 7891), timeout=1)
+                          s.close()
+                          up = True
+                          break
+                      except OSError:
+                          pass
+                  if pr.poll() is not None:
+                      up = False
+                  if not up:
+                      return False, None, 'mihomo did not start'
+                  return udp_test(7891)
+              finally:
+                  pr.terminate()
+                  try:
+                      pr.wait(timeout=5)
+                  except subprocess.TimeoutExpired:
+                      pr.kill()
+                  try:
+                      log_f.close()
+                  except Exception:
+                      pass
 
           def udp_test(socks_port=7891, timeout=UDP_TIMEOUT):
               """WhatsApp 需要 UDP 通话：经 Mihomo SOCKS5 做 UDP ASSOCIATE，
@@ -274,16 +314,18 @@ jobs:
                       results.append(rec)
                   http_pass.sort(key=lambda x: x[0])
                   print(f"http passed: {len(http_pass)}", flush=True)
+                  # 主实例已完成 HTTP 批量测试，先停掉它，UDP 单测再逐个起单节点实例
+                  # （PATCH /proxies/PROXY 切组在 runner 上全部失败，改走已验证的单实例办法）
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=5)
+                  except subprocess.TimeoutExpired:
+                      proc.kill()
                   passed = []
                   for h_ms, n, p, rec in http_pass:
                       if len(passed) >= TARGET:
                           break
-                      if not api_select(n):
-                          rec['udp_status'] = 'fail'
-                          rec['udp_reason'] = 'select failed'
-                          continue
-                      time.sleep(0.5)
-                      udp_ok, udp_ms, udp_reason = udp_test()
+                      udp_ok, udp_ms, udp_reason = udp_only_test(p)
                       rec['udp_status'] = 'pass' if udp_ok else 'fail'
                       rec['udp_latency_ms'] = udp_ms
                       rec['udp_reason'] = udp_reason
@@ -315,7 +357,7 @@ jobs:
                       yaml.safe_dump(clash, f, allow_unicode=True, sort_keys=False)
                   out = {'source': 'free18/v2ray c.yaml', 'pool_total': len(proxies),
                          'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
-                         'method': 'single mihomo, url-test group for HTTP + select+SOCKS5 for UDP',
+                         'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP',
                          'results': results,
                          'final_nodes': [{'name': q['name'], 'server': str(q.get('server')),
                                           'port': int(q.get('port')), 'type': q['type'],
@@ -359,4 +401,5 @@ jobs:
             test-result.json
             clash.yaml
             test-mihomo.log
+            test-mihomo-one.log
           retention-days: 7
