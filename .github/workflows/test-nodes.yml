@@ -1,0 +1,212 @@
+name: Test Clash nodes (real traffic)
+
+# 每天北京时间 07:30（UTC 23:30）+ 手动触发。
+# 在 GitHub-hosted runner 的干净网络上，用 Mihomo 对每个候选节点做真实流量测试，
+# 只把通过测试的节点写进 clash.yaml。替代本 VM 上测不准的检查（VM 出口透明代理会拦截直连）。
+on:
+  schedule:
+    - cron: '30 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-nodes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download Mihomo (latest release)
+        run: |
+          TAG=$(curl -s https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          echo "mihomo tag: $TAG"
+          curl -sL -o mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-linux-amd64-${TAG}.gz"
+          gunzip mihomo.gz
+          chmod +x "mihomo-linux-amd64-${TAG}"
+          mv "mihomo-linux-amd64-${TAG}" mihomo
+          ./mihomo -v
+
+      - name: Download free18 node pool
+        run: |
+          curl -sL -o pool.yaml https://raw.githubusercontent.com/free18/v2ray/main/c.yaml
+          wc -l pool.yaml
+          python3 -m pip install -q pyyaml
+
+      - name: Write test script
+        run: |
+          cat > test_nodes.py << 'PYEOF'
+          import json, subprocess, time, sys, socket
+          import yaml
+
+          POOL = 'pool.yaml'
+          MIHOMO = './mihomo'
+          TARGET = 15
+          MAX_TEST = 40
+          TIMEOUT = 10
+
+          BAD = ('电报', '日期', '免费VPN', '每天更新', '请加', '失联', '订阅', '机场')
+          FLAGS = {'🇯🇵': 'JP', '🇭🇰': 'HK', '🇸🇬': 'SG', '🇹🇼': 'TW', '🇰🇷': 'KR', '🇺🇸': 'US'}
+
+          def region_of(name):
+              for f, code in FLAGS.items():
+                  if f in name:
+                      return code
+              return 'XX'
+
+          def region_rank(code):
+              if code in ('JP', 'HK', 'SG', 'TW', 'KR'):
+                  return 0
+              return 1 if code == 'US' else 2
+
+          def type_rank(t):
+              return {'vless': 0, 'trojan': 1, 'ss': 2}[t]
+
+          def test_one(proxy):
+              cfg = {
+                  'mixed-port': 7890,
+                  'allow-lan': False,
+                  'mode': 'rule',
+                  'log-level': 'warning',
+                  'dns': {'enable': True, 'ipv6': False, 'nameserver': ['223.5.5.5', '8.8.8.8']},
+                  'proxies': [proxy],
+                  'proxy-groups': [{'name': 'PROXY', 'type': 'select', 'proxies': [proxy['name']]}],
+                  'rules': ['MATCH,PROXY'],
+              }
+              with open('test-config.yaml', 'w') as f:
+                  yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+              proc = subprocess.Popen([MIHOMO, '-f', 'test-config.yaml'],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              try:
+                  up = False
+                  for _ in range(10):
+                      time.sleep(0.5)
+                      try:
+                          s = socket.create_connection(('127.0.0.1', 7890), timeout=1)
+                          s.close()
+                          up = True
+                          break
+                      except OSError:
+                          pass
+                  if not up:
+                      return False, None, 'mihomo did not start'
+                  t0 = time.time()
+                  r = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
+                                      '-x', 'http://127.0.0.1:7890', '--max-time', str(TIMEOUT),
+                                      'https://www.gstatic.com/generate_204'],
+                                     capture_output=True, text=True, timeout=TIMEOUT + 5)
+                  ms = int((time.time() - t0) * 1000)
+                  code = r.stdout.strip()
+                  if code == '204':
+                      return True, ms, 'ok'
+                  return False, ms, 'http ' + (code or 'none')
+              except subprocess.TimeoutExpired:
+                  return False, TIMEOUT * 1000, 'curl timeout'
+              except Exception as e:
+                  return False, None, str(e)
+              finally:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=5)
+                  except subprocess.TimeoutExpired:
+                      proc.kill()
+
+          def main():
+              pool = yaml.safe_load(open(POOL))
+              proxies = pool.get('proxies', []) if isinstance(pool, dict) else []
+              print(f"pool total: {len(proxies)}", flush=True)
+              cands = []
+              seen = set()
+              for p in proxies:
+                  if not isinstance(p, dict):
+                      continue
+                  if p.get('type') not in ('vless', 'trojan', 'ss'):
+                      continue
+                  if p.get('udp') is not True:
+                      continue
+                  name = str(p.get('name', ''))
+                  if any(b in name for b in BAD):
+                      continue
+                  server = str(p.get('server', ''))
+                  port = p.get('port')
+                  if not server or not port:
+                      continue
+                  key = (p['type'], server, int(port))
+                  if key in seen:
+                      continue
+                  seen.add(key)
+                  c = dict(p)
+                  if c.get('client-fingerprint') == 'unsafe':
+                      c['client-fingerprint'] = 'chrome'
+                  cands.append(c)
+              cands.sort(key=lambda p: (region_rank(region_of(str(p.get('name', '')))), type_rank(p['type'])))
+              print(f"candidates after filter: {len(cands)}", flush=True)
+              results = []
+              passed = []
+              for i, p in enumerate(cands[:MAX_TEST]):
+                  if len(passed) >= TARGET:
+                      break
+                  ok, ms, reason = test_one(p)
+                  rec = {'name': str(p.get('name')), 'server': str(p.get('server')),
+                         'port': int(p.get('port')), 'type': p.get('type'),
+                         'region': region_of(str(p.get('name', ''))),
+                         'status': 'pass' if ok else 'fail', 'latency_ms': ms, 'reason': reason}
+                  results.append(rec)
+                  print(f"[{i+1}] {rec['type']} {rec['server']}:{rec['port']} {rec['name']} -> {rec['status']} {ms}ms {reason}", flush=True)
+                  if ok:
+                      passed.append((ms, p))
+              passed.sort(key=lambda x: x[0])
+              final_items = []
+              for j, (ms, p) in enumerate(passed[:TARGET], 1):
+                  q = dict(p)
+                  q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{p['type']}"
+                  final_items.append((ms, q))
+              clash = {
+                  'port': 7890,
+                  'socks-port': 7891,
+                  'allow-lan': False,
+                  'mode': 'rule',
+                  'log-level': 'info',
+                  'external-controller': '127.0.0.1:9090',
+                  'dns': {'enable': True, 'ipv6': False, 'nameserver': ['223.5.5.5', '8.8.8.8']},
+                  'proxies': [q for _, q in final_items],
+                  'proxy-groups': [{'name': 'PROXY', 'type': 'select',
+                                    'proxies': [q['name'] for _, q in final_items] + ['DIRECT']}],
+                  'rules': ['MATCH,PROXY'],
+              }
+              with open('clash.yaml', 'w') as f:
+                  yaml.safe_dump(clash, f, allow_unicode=True, sort_keys=False)
+              out = {'source': 'free18/v2ray c.yaml', 'pool_total': len(proxies),
+                     'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
+                     'results': results,
+                     'final_nodes': [{'name': q['name'], 'server': str(q.get('server')),
+                                      'port': int(q.get('port')), 'type': q['type'],
+                                      'latency_ms': ms} for ms, q in final_items]}
+              with open('test-result.json', 'w') as f:
+                  json.dump(out, f, ensure_ascii=False, indent=2)
+              print(f"TESTED {len(results)} PASSED {len(passed)} FINAL {len(final_items)}", flush=True)
+
+          try:
+              main()
+          except Exception as e:
+              print(f"ERROR: {e}", flush=True)
+              out = {'source': 'free18/v2ray c.yaml', 'pool_total': 0, 'candidates': 0,
+                     'tested': 0, 'passed': 0, 'results': [],
+                     'final_nodes': [], 'error': str(e)}
+              with open('test-result.json', 'w') as f:
+                  json.dump(out, f, ensure_ascii=False, indent=2)
+              with open('clash.yaml', 'w') as f:
+                  f.write('# no nodes passed the test\n')
+          PYEOF
+          python3 -c "import ast; ast.parse(open('test_nodes.py').read()); print('script syntax ok')"
+
+      - name: Test nodes and build clash.yaml
+        run: python3 test_nodes.py
+
+      - name: Upload test result artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nodes-test-result
+          path: |
+            test-result.json
+            clash.yaml
+          retention-days: 7
