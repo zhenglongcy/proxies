@@ -240,26 +240,5 @@ proxy-groups:
   - JP-14-ss
   - US-15-vless
   - DIRECT
-- name: AUTO
-  type: url-test
-  proxies:
-  - JP-01-vless
-  - JP-02-vless
-  - JP-03-vless
-  - JP-04-vless
-  - SG-05-vless
-  - SG-06-vless
-  - SG-07-vless
-  - JP-08-vless
-  - JP-09-vless
-  - JP-10-vless
-  - SG-11-trojan
-  - SG-12-trojan
-  - JP-13-ss
-  - JP-14-ss
-  - US-15-vless
-  url: http://www.gstatic.com/generate_204
-  interval: 300
-  tolerance: 50
 rules:
-- MATCH,AUTO
+- MATCH,PROXY
