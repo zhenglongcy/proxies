@@ -11,8 +11,14 @@ name: Test Clash nodes (real traffic)
 # 并给 JP/SG/HK/TW/KR 预留至少 5 个名额（runner 在美国，纯按延迟排会把日/新挤掉）；
 # UDP 延迟超过 3000ms 视为不通过（WhatsApp 通话太慢）；旗帜识别表扩到常见国家。
 # 双关通过的节点按 UDP 延迟从低到高取前 15 个。
-# UDP 办法：经 Mihomo SOCKS5 做 UDP ASSOCIATE，向 8.8.8.8:53 发 DNS 查询，
-# 收到带答案的 DNS 回包即证明 UDP 能经该节点中继到公网并返回。
+# UDP 办法（2026-12-05 第四轮起改成 STUN 探针）：经 Mihomo SOCKS5 做 UDP ASSOCIATE，
+# 向 stun.l.google.com:19302（备选 stun.cloudflare.com:3478）发 STUN Binding Request，
+# 收到匹配的 Binding Success Response 即证明 UDP 能经该节点中继到公网并返回。
+# STUN 是 WhatsApp 通话实际用的协议族，比 DNS 查询更接近真实需求。
+# 之前三轮 DNS 探针全灭（27 个 HTTP 通过、UDP 全是 udp dns timeout，三个 DNS 目标
+# 8.8.8.8/1.1.1.1/223.5.5.5 全部超时），均匀全灭更像探针/环境问题而非节点问题，
+# 故换 STUN 再测；同时加 sing-box 交叉验证，区分 Mihomo 的 xhttp UDP 实现问题
+# 还是服务器端根本不支持 xhttp 的 UDP。
 # 并行办法：只跑一个 Mihomo 实例，全部候选用 url-test 组批量测 HTTP 延迟
 # （Mihomo 原生并发测速）；HTTP 通过的再逐个切 PROXY 组做 UDP 验证。
 # （之前 12 个 Mihomo 实例并行的方案在 runner 上全军覆没：300 个候选 0 通过，
@@ -27,6 +33,9 @@ name: Test Clash nodes (real traffic)
 # 2026-12-05 第二轮：补了 packet-encoding: xudp 后仍是 27 个 HTTP 通过、UDP 全灭。
 # v1.19.34 已是最新版 Mihomo，无新版可升。第三轮改 UDP 测试：依次试 8.8.8.8 /
 # 1.1.1.1 / 223.5.5.5 三个 DNS 目标（有的订阅服务器会屏蔽个别 DNS），任一回包即算通。
+# 第三轮基线（run 47472347776）：40 测、27 个 HTTP 通过、UDP 仍是 0，全是
+# udp dns timeout (223.5.5.5)。第四轮（2026-12-05 12:25 用户拍板）：UDP 探针改 STUN，
+# 并加 sing-box 交叉验证（见下）。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -51,6 +60,19 @@ jobs:
           chmod +x mihomo
           ./mihomo -v
 
+      - name: Download sing-box (pinned version, cross-validation stack)
+        run: |
+          # 第二套实现：用 sing-box 跑同一套 STUN 探针，区分是 Mihomo 的 xhttp UDP
+          # 实现问题，还是服务器端根本不支持 xhttp 的 UDP。版本固定 v1.12.0
+          #（1.10+ 支持 VLESS xhttp transport），不要查 releases/latest（匿名 API 易限流）。
+          TAG="v1.12.0"
+          echo "sing-box tag: $TAG"
+          curl -fsSL --retry 3 --retry-delay 5 -o sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/${TAG}/sing-box-${TAG#v}-linux-amd64.tar.gz"
+          tar xzf sing-box.tar.gz
+          mv sing-box-*/sing-box ./sing-box
+          chmod +x sing-box
+          ./sing-box version
+
       - name: Download user subscription pool
         run: |
           # 节点源：用户自己的订阅（GitHub secret USER_SUB_URL）。只引用 secret，
@@ -65,7 +87,7 @@ jobs:
       - name: Write test script
         run: |
           cat > test_nodes.py << 'PYEOF'
-          import json, subprocess, time, sys, socket, random, struct, urllib.request, urllib.parse
+          import json, subprocess, time, sys, os, socket, random, struct, urllib.request, urllib.parse
           import yaml
 
           POOL = 'user-sub.txt'
@@ -73,6 +95,8 @@ jobs:
           TARGET = 15
           HTTP_TIMEOUT = 10
           UDP_TIMEOUT = 5
+          STUN_TIMEOUT = 3
+          SINGBOX = './sing-box'
           URLTEST_WAIT = 240
           UDP_MAX_MS = 3000
           PRIORITY_QUOTA = 5
@@ -224,98 +248,209 @@ jobs:
                   except Exception:
                       pass
 
-          def udp_test(socks_port=7891, timeout=UDP_TIMEOUT):
-              """WhatsApp 需要 UDP 通话：经 Mihomo SOCKS5 做 UDP ASSOCIATE，
-              向 8.8.8.8:53 发一个 DNS 查询包，能收到带答案的 DNS 回包即 UDP relay 通。"""
-              tcp = None
-              udp = None
-              try:
-                  tcp = socket.create_connection(('127.0.0.1', socks_port), timeout=5)
-                  tcp.sendall(b'\x05\x01\x00')
-                  resp = tcp.recv(2)
-                  if resp != b'\x05\x00':
-                      return False, None, 'socks5 greeting rejected'
-                  tcp.sendall(b'\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00')
-                  r = tcp.recv(10)
-                  if len(r) < 10 or r[0] != 5 or r[1] != 0:
-                      return False, None, 'udp associate rejected'
-                  atyp = r[3]
-                  if atyp == 1:
-                      relay_ip = socket.inet_ntoa(r[4:8])
-                      relay_port = struct.unpack('>H', r[8:10])[0]
-                  elif atyp == 3:
-                      ln = r[4]
-                      relay_ip = r[5:5 + ln].decode()
-                      relay_port = struct.unpack('>H', r[5 + ln:7 + ln])[0]
-                  else:
-                      return False, None, 'unexpected relay atyp'
-                  if relay_ip == '0.0.0.0':
-                      relay_ip = '127.0.0.1'
-                  # 依次试多个 DNS 目标：有的订阅服务器会屏蔽 8.8.8.8，任一回包即算 UDP 通
-                  last_reason = 'udp dns timeout'
-                  for dst_ip, dst_port in (('8.8.8.8', 53), ('1.1.1.1', 53), ('223.5.5.5', 53)):
-                      try:
-                          tid = random.randint(0, 65535)
-                          header = struct.pack('>HHHHHH', tid, 0x0100, 1, 0, 0, 0)
-                          qname = b''.join(bytes([len(x)]) + x.encode() for x in 'example.com'.split('.')) + b'\x00'
-                          q = header + qname + struct.pack('>HH', 1, 1)
-                          udp_hdr = b'\x00\x00\x00\x01' + socket.inet_aton(dst_ip) + struct.pack('>H', dst_port)
-                          udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                          udp.settimeout(timeout)
-                          t0 = time.time()
-                          udp.sendto(udp_hdr + q, (relay_ip, relay_port))
-                          data, _ = udp.recvfrom(2048)
-                          ms = int((time.time() - t0) * 1000)
-                          if len(data) < 10:
-                              last_reason = 'short udp reply'
-                              continue
-                          at = data[3]
-                          if at == 1:
-                              off = 4 + 4 + 2
-                          elif at == 3:
-                              off = 4 + 1 + data[4] + 2
-                          elif at == 4:
-                              off = 4 + 16 + 2
-                          else:
-                              last_reason = 'bad udp reply atyp'
-                              continue
-                          dns = data[off:]
-                          if len(dns) < 12:
-                              last_reason = 'short dns reply'
-                              continue
-                          rtid, _flags, _qd, an, _ns, _ar = struct.unpack('>HHHHHH', dns[:12])
-                          if rtid == tid and an >= 1:
-                              return True, ms, f'udp dns ok via {dst_ip}'
-                          last_reason = 'dns no answer'
-                      except socket.timeout:
-                          last_reason = f'udp dns timeout ({dst_ip})'
-                          continue
-                      except Exception as e:
-                          last_reason = str(e)
-                          continue
-                      finally:
-                          try:
-                              if udp:
-                                  udp.close()
-                          except Exception:
-                              pass
-                          udp = None
-                  return False, None, last_reason
-              except socket.timeout:
-                  return False, None, 'udp dns timeout'
-              except Exception as e:
-                  return False, None, str(e)
-              finally:
-                  try:
-                      if udp:
-                          udp.close()
-                  except Exception:
-                      pass
-                  try:
-                      if tcp:
-                          tcp.close()
-                  except Exception:
-                      pass
+          def udp_test(socks_port=7891, timeout=STUN_TIMEOUT):
+            """WhatsApp 需要 UDP 通话：经 SOCKS5 做 UDP ASSOCIATE，向 STUN 服务器
+            发 STUN Binding Request，收到匹配的 Binding Success Response 即 UDP relay 通。
+            STUN 是 WhatsApp 通话实际用的协议族，比 DNS 查询更接近真实需求。
+            目标：stun.l.google.com:19302，备选 stun.cloudflare.com:3478。"""
+            tcp = None
+            udp = None
+            try:
+                tcp = socket.create_connection(('127.0.0.1', socks_port), timeout=5)
+                tcp.sendall(b'\x05\x01\x00')
+                resp = tcp.recv(2)
+                if resp != b'\x05\x00':
+                    return False, None, 'socks5 greeting rejected'
+                tcp.sendall(b'\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00')
+                r = tcp.recv(10)
+                if len(r) < 10 or r[0] != 5 or r[1] != 0:
+                    return False, None, 'udp associate rejected'
+                atyp = r[3]
+                if atyp == 1:
+                    relay_ip = socket.inet_ntoa(r[4:8])
+                    relay_port = struct.unpack('>H', r[8:10])[0]
+                elif atyp == 3:
+                    ln = r[4]
+                    relay_ip = r[5:5 + ln].decode()
+                    relay_port = struct.unpack('>H', r[5 + ln:7 + ln])[0]
+                else:
+                    return False, None, 'unexpected relay atyp'
+                if relay_ip == '0.0.0.0':
+                    relay_ip = '127.0.0.1'
+                # STUN 目标解析（runner 上直接解析，不走代理）
+                targets = []
+                for host, port in (('stun.l.google.com', 19302), ('stun.cloudflare.com', 3478)):
+                    try:
+                        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_DGRAM)
+                        if infos:
+                            targets.append((infos[0][4][0], port, host))
+                    except Exception:
+                        pass
+                if not targets:
+                    return False, None, 'stun host resolve failed'
+                last_reason = 'stun timeout'
+                for dst_ip, dst_port, dst_host in targets:
+                    try:
+                        txid = bytes(random.randrange(256) for _ in range(12))
+                        req = struct.pack('>HHI', 0x0001, 0, 0x2112A442) + txid
+                        udp_hdr = b'\x00\x00\x00\x01' + socket.inet_aton(dst_ip) + struct.pack('>H', dst_port)
+                        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        udp.settimeout(timeout)
+                        t0 = time.time()
+                        udp.sendto(udp_hdr + req, (relay_ip, relay_port))
+                        data, _ = udp.recvfrom(2048)
+                        ms = int((time.time() - t0) * 1000)
+                        if len(data) < 10:
+                            last_reason = 'short udp reply'
+                            continue
+                        at = data[3]
+                        if at == 1:
+                            off = 4 + 4 + 2
+                        elif at == 3:
+                            off = 4 + 1 + data[4] + 2
+                        elif at == 4:
+                            off = 4 + 16 + 2
+                        else:
+                            last_reason = 'bad udp reply atyp'
+                            continue
+                        stun = data[off:]
+                        if len(stun) < 20:
+                            last_reason = 'short stun reply'
+                            continue
+                        mtype, mlen, magic = struct.unpack('>HHI', stun[:8])
+                        if mtype == 0x0101 and magic == 0x2112A442 and stun[8:20] == txid:
+                            return True, ms, f'stun ok via {dst_host}'
+                        last_reason = 'stun bad response'
+                    except socket.timeout:
+                        last_reason = f'stun timeout ({dst_host})'
+                        continue
+                    except Exception as e:
+                        last_reason = str(e)
+                        continue
+                    finally:
+                        try:
+                            if udp:
+                                udp.close()
+                        except Exception:
+                            pass
+                        udp = None
+                return False, None, last_reason
+            except socket.timeout:
+                return False, None, 'stun timeout'
+            except Exception as e:
+                return False, None, str(e)
+            finally:
+                try:
+                    if udp:
+                        udp.close()
+                except Exception:
+                    pass
+                try:
+                    if tcp:
+                        tcp.close()
+                except Exception:
+                    pass
+
+          def http_via_socks(socks_port, timeout=10):
+            """经 SOCKS5 代理取 http://www.gstatic.com/generate_204，返回 (ok, http_code)。
+            用于 sing-box 交叉验证前的配置自检：HTTP 不通说明 sing-box 配置本身有问题，
+            交叉验证结论记为 inconclusive，不算 UDP 失败。"""
+            try:
+                r = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
+                                    '--socks5-hostname', f'127.0.0.1:{socks_port}',
+                                    '--max-time', str(timeout),
+                                    'http://www.gstatic.com/generate_204'],
+                                   capture_output=True, text=True, timeout=timeout + 5)
+                return r.stdout.strip() == '204', r.stdout.strip()
+            except Exception as e:
+                return False, str(e)
+
+          def singbox_crosscheck(proxy):
+            """sing-box 交叉验证：取 HTTP 最快的一台 xhttp 节点，用 sing-box（另一套实现）
+            配 VLESS xhttp + SOCKS5 入站，跑同一个 STUN 探针。
+            区分 Mihomo 的 xhttp UDP 实现问题 vs 服务器端根本不支持 xhttp 的 UDP。"""
+            res = {'node': f"{proxy.get('server')}:{proxy.get('port')}",
+                   'http_ok': False, 'http_code': '',
+                   'stun_ok': False, 'stun_ms': None, 'reason': ''}
+            if not os.path.exists(SINGBOX):
+                res['reason'] = 'sing-box binary missing'
+                return res
+            xo = proxy.get('xhttp-opts', {}) or {}
+            extra = {}
+            for k, v in xo.items():
+                if not k.startswith('x-padding-'):
+                    continue
+                camel = ''.join(w.capitalize() if i else w
+                                for i, w in enumerate(k.replace('x-padding-', 'xPadding').split('-')))
+                extra[camel] = v
+            transport = {'type': 'xhttp',
+                         'host': xo.get('host', '') or proxy.get('servername', ''),
+                         'path': xo.get('path', '/') or '/', 'mode': xo.get('mode', 'stream-one') or 'stream-one'}
+            if extra:
+                transport['extra'] = extra
+            cfg = {
+                'log': {'level': 'warn', 'output': 'sing-box.log'},
+                'inbounds': [{'type': 'socks', 'tag': 'socks-in',
+                              'listen': '127.0.0.1', 'listen_port': 1080}],
+                'outbounds': [
+                    {'type': 'vless', 'tag': 'proxy',
+                     'server': proxy['server'], 'server_port': int(proxy['port']),
+                     'uuid': proxy['uuid'], 'packet_encoding': 'xudp',
+                     'tls': {'enabled': True, 'server_name': proxy.get('servername', ''),
+                             'utls': {'enabled': True, 'fingerprint': 'chrome'},
+                             'alpn': ['h2']},
+                     'transport': transport},
+                    {'type': 'direct', 'tag': 'direct'},
+                ],
+                'route': {'final': 'proxy'},
+            }
+            with open('sing-box.json', 'w') as f:
+                json.dump(cfg, f)
+            chk = subprocess.run([SINGBOX, 'check', '-c', 'sing-box.json'],
+                                 capture_output=True, text=True, timeout=30)
+            if chk.returncode != 0:
+                res['reason'] = 'sing-box config check failed: ' + (chk.stdout + chk.stderr)[-300:]
+                return res
+            log_f = open('sing-box-run.log', 'w')
+            pr = subprocess.Popen([SINGBOX, 'run', '-c', 'sing-box.json'],
+                                  stdout=log_f, stderr=subprocess.STDOUT)
+            try:
+                up = False
+                for _ in range(10):
+                    time.sleep(0.5)
+                    if pr.poll() is not None:
+                        break
+                    try:
+                        s = socket.create_connection(('127.0.0.1', 1080), timeout=1)
+                        s.close()
+                        up = True
+                        break
+                    except OSError:
+                        pass
+                if not up:
+                    res['reason'] = 'sing-box did not start'
+                    return res
+                ok, code = http_via_socks(1080)
+                res['http_ok'] = ok
+                res['http_code'] = code
+                if not ok:
+                    res['reason'] = f'sing-box http check failed (code {code})'
+                    return res
+                stun_ok, stun_ms, stun_reason = udp_test(1080, STUN_TIMEOUT)
+                res['stun_ok'] = stun_ok
+                res['stun_ms'] = stun_ms
+                res['reason'] = stun_reason
+                return res
+            finally:
+                pr.terminate()
+                try:
+                    pr.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pr.kill()
+                try:
+                    log_f.close()
+                except Exception:
+                    pass
 
           def main():
               links = [l.strip() for l in open(POOL) if l.strip().startswith('vless://')]
@@ -470,6 +605,18 @@ jobs:
                       tested_names.add(item[1])
                       udp_check(item)
                   print(f"UDP passed: {len(passed)} (priority {priority_passed})", flush=True)
+                  # sing-box 交叉验证：HTTP 最快的一台，同一 STUN 探针换一套实现跑
+                  singbox_cc = {'node': None, 'http_ok': False, 'http_code': '',
+                                'stun_ok': False, 'stun_ms': None,
+                                'reason': 'no http-pass node'}
+                  if http_pass:
+                      try:
+                          singbox_cc = singbox_crosscheck(http_pass[0][2])
+                      except Exception as e:
+                          singbox_cc = {'node': f"{http_pass[0][2].get('server')}:{http_pass[0][2].get('port')}",
+                                        'http_ok': False, 'http_code': '', 'stun_ok': False,
+                                        'stun_ms': None, 'reason': f'crosscheck error: {e}'}
+                  print(f"sing-box crosscheck: {json.dumps(singbox_cc, ensure_ascii=False)}", flush=True)
                   # 双关通过的按 UDP 延迟从低到高取前 TARGET 个
                   passed.sort(key=lambda x: x[2])
                   final_items = []
@@ -494,7 +641,8 @@ jobs:
                       yaml.safe_dump(clash, f, allow_unicode=True, sort_keys=False)
                   out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': len(links),
                          'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
-                         'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP',
+                         'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP (STUN probe) + sing-box crosscheck on fastest node',
+                         'singbox_crosscheck': singbox_cc,
                          'results': results,
                          'final_nodes': [{'name': q['name'], 'server': str(q.get('server')),
                                           'port': int(q.get('port')), 'type': q['type'],
@@ -540,4 +688,7 @@ jobs:
             clash.yaml
             test-mihomo.log
             test-mihomo-one.log
+            sing-box.log
+            sing-box-run.log
+            sing-box.json
           retention-days: 7
