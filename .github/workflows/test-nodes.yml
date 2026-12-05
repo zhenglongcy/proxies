@@ -150,13 +150,19 @@ jobs:
               try:
                   mixed = 9000 + slot * 10
                   socks = 9001 + slot * 10
+                  ctl = 9300 + slot * 10
+                  dns_port = 9400 + slot * 10
+                  log_path = f'test-mihomo-{slot}.log'
                   cfg = {
                       'mixed-port': mixed,
                       'socks-port': socks,
                       'allow-lan': False,
                       'mode': 'rule',
                       'log-level': 'warning',
-                      'dns': {'enable': True, 'ipv6': False, 'nameserver': ['223.5.5.5', '8.8.8.8']},
+                      'external-controller': f'127.0.0.1:{ctl}',
+                      'dns': {'enable': True, 'ipv6': False,
+                              'listen': f'127.0.0.1:{dns_port}',
+                              'nameserver': ['223.5.5.5', '8.8.8.8']},
                       'proxies': [proxy],
                       'proxy-groups': [{'name': 'PROXY', 'type': 'select', 'proxies': [proxy['name']]}],
                       'rules': ['MATCH,PROXY'],
@@ -164,12 +170,15 @@ jobs:
                   cfg_path = f'test-config-{slot}.yaml'
                   with open(cfg_path, 'w') as f:
                       yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+                  log_f = open(log_path, 'w')
                   proc = subprocess.Popen([MIHOMO, '-f', cfg_path],
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                          stdout=log_f, stderr=subprocess.STDOUT)
                   try:
                       up = False
                       for _ in range(10):
                           time.sleep(0.5)
+                          if proc.poll() is not None:
+                              break
                           try:
                               s = socket.create_connection(('127.0.0.1', mixed), timeout=1)
                               s.close()
@@ -177,8 +186,16 @@ jobs:
                               break
                           except OSError:
                               pass
+                      if proc.poll() is not None:
+                          up = False
                       if not up:
-                          return {'http_status': 'fail', 'http_latency_ms': None, 'http_reason': 'mihomo did not start',
+                          try:
+                              log_f.flush()
+                              tail = open(log_path).read()[-500:]
+                          except Exception:
+                              tail = ''
+                          return {'http_status': 'fail', 'http_latency_ms': None,
+                                  'http_reason': 'mihomo did not start: ' + tail.replace('\n', ' | '),
                                   'udp_status': 'fail', 'udp_latency_ms': None, 'udp_reason': 'skipped'}
                       t0 = time.time()
                       r = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
@@ -209,6 +226,10 @@ jobs:
                           proc.wait(timeout=5)
                       except subprocess.TimeoutExpired:
                           proc.kill()
+                      try:
+                          log_f.close()
+                      except Exception:
+                          pass
               finally:
                   SLOTS.put(slot)
 
