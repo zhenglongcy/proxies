@@ -4,6 +4,9 @@ name: Test Clash nodes (real traffic)
 # 在 GitHub-hosted runner 的干净网络上，用 Mihomo 对每个候选节点做真实流量测试，
 # 只把通过测试的节点写进 clash.yaml。替代本 VM 上测不准的检查（VM 出口透明代理会拦截直连）。
 # 通过标准 = HTTP 204 通过 + UDP 通过（WhatsApp 通话需要 UDP relay）。
+# 2026-12-05 修订：UDP 测试改为地区优先（先测 JP/HK/SG/TW/KR，再测其余），
+# 并给 JP/SG/HK/TW/KR 预留至少 5 个名额（runner 在美国，纯按延迟排会把日/新挤掉）；
+# UDP 延迟超过 3000ms 视为不通过（WhatsApp 通话太慢）；旗帜识别表扩到常见国家。
 # UDP 办法：经 Mihomo SOCKS5 做 UDP ASSOCIATE，向 8.8.8.8:53 发 DNS 查询，
 # 收到带答案的 DNS 回包即证明 UDP 能经该节点中继到公网并返回。
 # 并行办法：只跑一个 Mihomo 实例，全部候选用 url-test 组批量测 HTTP 延迟
@@ -52,9 +55,18 @@ jobs:
           HTTP_TIMEOUT = 10
           UDP_TIMEOUT = 8
           URLTEST_WAIT = 240
+          UDP_MAX_MS = 3000
+          PRIORITY_QUOTA = 5
 
           BAD = ('电报', '日期', '免费VPN', '每天更新', '请加', '失联', '订阅', '机场')
-          FLAGS = {'🇯🇵': 'JP', '🇭🇰': 'HK', '🇸🇬': 'SG', '🇹🇼': 'TW', '🇰🇷': 'KR', '🇺🇸': 'US'}
+          FLAGS = {'🇯🇵': 'JP', '🇭🇰': 'HK', '🇸🇬': 'SG', '🇹🇼': 'TW', '🇰🇷': 'KR', '🇺🇸': 'US',
+                   '🇬🇧': 'GB', '🇩🇪': 'DE', '🇨🇦': 'CA', '🇫🇷': 'FR', '🇳🇱': 'NL', '🇦🇺': 'AU',
+                   '🇮🇳': 'IN', '🇧🇷': 'BR', '🇮🇹': 'IT', '🇪🇸': 'ES', '🇸🇪': 'SE', '🇨🇭': 'CH',
+                   '🇦🇹': 'AT', '🇵🇱': 'PL', '🇹🇷': 'TR', '🇲🇽': 'MX', '🇮🇩': 'ID', '🇹🇭': 'TH',
+                   '🇻🇳': 'VN', '🇲🇾': 'MY', '🇵🇭': 'PH', '🇷🇺': 'RU', '🇺🇦': 'UA', '🇳🇿': 'NZ',
+                   '🇮🇪': 'IE', '🇳🇴': 'NO', '🇩🇰': 'DK', '🇫🇮': 'FI', '🇨🇿': 'CZ', '🇭🇺': 'HU',
+                   '🇬🇷': 'GR', '🇵🇹': 'PT', '🇮🇱': 'IL', '🇦🇪': 'AE', '🇿🇦': 'ZA', '🇦🇷': 'AR',
+                   '🇨🇱': 'CL', '🇰🇿': 'KZ', '🇪🇬': 'EG', '🇳🇬': 'NG', '🇵🇰': 'PK', '🇧🇩': 'BD'}
           CTL = 'http://127.0.0.1:9090'
 
           def region_of(name):
@@ -321,25 +333,49 @@ jobs:
                       proc.wait(timeout=5)
                   except subprocess.TimeoutExpired:
                       proc.kill()
+                  # UDP 两阶段：先测 JP/HK/SG/TW/KR（地区优先），直到配额 PRIORITY_QUOTA 个通过；
+                  # 再按 HTTP 延迟从低到高测其余节点补满 TARGET 个。UDP 延迟 >= UDP_MAX_MS 视为不通过。
                   passed = []
-                  for h_ms, n, p, rec in http_pass:
-                      if len(passed) >= TARGET:
-                          break
+                  tested_names = set()
+
+                  def udp_check(item):
+                      h_ms, n, p, rec = item
                       udp_ok, udp_ms, udp_reason = udp_only_test(p)
+                      if udp_ok and udp_ms is not None and udp_ms >= UDP_MAX_MS:
+                          udp_ok = False
+                          udp_reason = f'udp slow {udp_ms}ms > {UDP_MAX_MS}ms cap'
                       rec['udp_status'] = 'pass' if udp_ok else 'fail'
                       rec['udp_latency_ms'] = udp_ms
                       rec['udp_reason'] = udp_reason
-                      print(f"udp {rec['type']} {rec['server']}:{rec['port']} -> {rec['udp_status']} {udp_ms}ms ({udp_reason})", flush=True)
+                      print(f"udp {rec['region']} {rec['type']} {rec['server']}:{rec['port']} -> {rec['udp_status']} {udp_ms}ms ({udp_reason})", flush=True)
                       if udp_ok:
                           rec['status'] = 'pass'
-                          passed.append((h_ms, p))
-                  print(f"UDP passed: {len(passed)}", flush=True)
+                          passed.append((h_ms, p, udp_ms))
+                      return udp_ok
+
+                  priority = [it for it in http_pass if region_rank(region_of(str(it[2].get('name', '')))) == 0]
+                  priority_passed = 0
+                  for item in priority:
+                      if priority_passed >= PRIORITY_QUOTA or len(passed) >= TARGET:
+                          break
+                      tested_names.add(item[1])
+                      if udp_check(item):
+                          priority_passed += 1
+                  print(f"priority regions UDP passed: {priority_passed}/{PRIORITY_QUOTA}", flush=True)
+                  for item in http_pass:
+                      if len(passed) >= TARGET:
+                          break
+                      if item[1] in tested_names:
+                          continue
+                      tested_names.add(item[1])
+                      udp_check(item)
+                  print(f"UDP passed: {len(passed)} (priority {priority_passed})", flush=True)
                   passed.sort(key=lambda x: x[0])
                   final_items = []
-                  for j, (ms, p) in enumerate(passed[:TARGET], 1):
+                  for j, (ms, p, udp_ms) in enumerate(passed[:TARGET], 1):
                       q = dict(p)
                       q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{p['type']}"
-                      final_items.append((ms, q))
+                      final_items.append((ms, q, udp_ms))
                   clash = {
                       'port': 7890,
                       'socks-port': 7891,
@@ -348,9 +384,9 @@ jobs:
                       'log-level': 'info',
                       'external-controller': '127.0.0.1:9090',
                       'dns': {'enable': True, 'ipv6': False, 'nameserver': ['223.5.5.5', '8.8.8.8']},
-                      'proxies': [q for _, q in final_items],
+                      'proxies': [q for _, q, _ in final_items],
                       'proxy-groups': [{'name': 'PROXY', 'type': 'select',
-                                        'proxies': [q['name'] for _, q in final_items] + ['DIRECT']}],
+                                        'proxies': [q['name'] for _, q, _ in final_items] + ['DIRECT']}],
                       'rules': ['MATCH,PROXY'],
                   }
                   with open('clash.yaml', 'w') as f:
@@ -361,7 +397,8 @@ jobs:
                          'results': results,
                          'final_nodes': [{'name': q['name'], 'server': str(q.get('server')),
                                           'port': int(q.get('port')), 'type': q['type'],
-                                          'latency_ms': ms} for ms, q in final_items]}
+                                          'latency_ms': ms,
+                                          'udp_latency_ms': udp_ms} for ms, q, udp_ms in final_items]}
                   with open('test-result.json', 'w') as f:
                       json.dump(out, f, ensure_ascii=False, indent=2)
                   print(f"TESTED {len(results)} PASSED {len(passed)} FINAL {len(final_items)}", flush=True)
