@@ -17,8 +17,9 @@ name: Test Clash nodes (real traffic)
 # STUN 是 WhatsApp 通话实际用的协议族，比 DNS 查询更接近真实需求。
 # 之前三轮 DNS 探针全灭（27 个 HTTP 通过、UDP 全是 udp dns timeout，三个 DNS 目标
 # 8.8.8.8/1.1.1.1/223.5.5.5 全部超时），均匀全灭更像探针/环境问题而非节点问题，
-# 故换 STUN 再测；同时加 sing-box 交叉验证，区分 Mihomo 的 xhttp UDP 实现问题
-# 还是服务器端根本不支持 xhttp 的 UDP。
+# 故换 STUN 再测；同时加 Xray-core 交叉验证，区分 Mihomo 的 xhttp UDP 实现问题
+# 还是服务器端根本不支持 xhttp 的 UDP。（sing-box 已核实不支持 VLESS xhttp：
+# v1.12.0 拒 transport type xhttp，仓库 transport/ 下无 xhttp 实现。）
 # 并行办法：只跑一个 Mihomo 实例，全部候选用 url-test 组批量测 HTTP 延迟
 # （Mihomo 原生并发测速）；HTTP 通过的再逐个切 PROXY 组做 UDP 验证。
 # （之前 12 个 Mihomo 实例并行的方案在 runner 上全军覆没：300 个候选 0 通过，
@@ -35,7 +36,7 @@ name: Test Clash nodes (real traffic)
 # 1.1.1.1 / 223.5.5.5 三个 DNS 目标（有的订阅服务器会屏蔽个别 DNS），任一回包即算通。
 # 第三轮基线（run 47472347776）：40 测、27 个 HTTP 通过、UDP 仍是 0，全是
 # udp dns timeout (223.5.5.5)。第四轮（2026-12-05 12:25 用户拍板）：UDP 探针改 STUN，
-# 并加 sing-box 交叉验证（见下）。
+# 并加 Xray-core 交叉验证（见下）。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -60,18 +61,17 @@ jobs:
           chmod +x mihomo
           ./mihomo -v
 
-      - name: Download sing-box (pinned version, cross-validation stack)
+      - name: Download Xray-core (pinned version, cross-validation stack)
         run: |
-          # 第二套实现：用 sing-box 跑同一套 STUN 探针，区分是 Mihomo 的 xhttp UDP
-          # 实现问题，还是服务器端根本不支持 xhttp 的 UDP。版本固定 v1.12.0
-          #（1.10+ 支持 VLESS xhttp transport），不要查 releases/latest（匿名 API 易限流）。
-          TAG="v1.12.0"
-          echo "sing-box tag: $TAG"
-          curl -fsSL --retry 3 --retry-delay 5 -o sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/${TAG}/sing-box-${TAG#v}-linux-amd64.tar.gz"
-          tar xzf sing-box.tar.gz
-          mv sing-box-*/sing-box ./sing-box
-          chmod +x sing-box
-          ./sing-box version
+          # 第二套实现：Xray-core 是 XHTTP/XUDP 的参考实现，用它跑同一套 STUN 探针，
+          # 区分是 Mihomo 的 xhttp UDP 实现问题，还是服务器端根本不支持 xhttp 的 UDP。
+          # sing-box 已核实不支持 VLESS xhttp（v1.12.0 拒 transport type xhttp），不用它。
+          TAG="v26.11.9"
+          echo "xray tag: $TAG"
+          curl -fsSL --retry 3 --retry-delay 5 -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/${TAG}/Xray-linux-64.zip"
+          unzip -o -q xray.zip xray
+          chmod +x xray
+          ./xray version
 
       - name: Download user subscription pool
         run: |
@@ -96,7 +96,7 @@ jobs:
           HTTP_TIMEOUT = 10
           UDP_TIMEOUT = 5
           STUN_TIMEOUT = 3
-          SINGBOX = './sing-box'
+          XRAY = './xray'
           URLTEST_WAIT = 240
           UDP_MAX_MS = 3000
           PRIORITY_QUOTA = 5
@@ -353,7 +353,7 @@ jobs:
 
           def http_via_socks(socks_port, timeout=10):
             """经 SOCKS5 代理取 http://www.gstatic.com/generate_204，返回 (ok, http_code)。
-            用于 sing-box 交叉验证前的配置自检：HTTP 不通说明 sing-box 配置本身有问题，
+            用于 Xray-core 交叉验证前的配置自检：HTTP 不通说明 Xray 配置本身有问题，
             交叉验证结论记为 inconclusive，不算 UDP 失败。"""
             try:
                 r = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
@@ -365,54 +365,55 @@ jobs:
             except Exception as e:
                 return False, str(e)
 
-          def singbox_crosscheck(proxy):
-            """sing-box 交叉验证：取 HTTP 最快的一台 xhttp 节点，用 sing-box（另一套实现）
-            配 VLESS xhttp + SOCKS5 入站，跑同一个 STUN 探针。
+          def xray_crosscheck(proxy):
+            """Xray-core 交叉验证：取 HTTP 最快的一台 xhttp 节点，用 Xray-core（XHTTP/XUDP
+            的参考实现）配 VLESS xhttp + SOCKS 入站，跑同一个 STUN 探针。
             区分 Mihomo 的 xhttp UDP 实现问题 vs 服务器端根本不支持 xhttp 的 UDP。"""
             res = {'node': f"{proxy.get('server')}:{proxy.get('port')}",
                    'http_ok': False, 'http_code': '',
                    'stun_ok': False, 'stun_ms': None, 'reason': ''}
-            if not os.path.exists(SINGBOX):
-                res['reason'] = 'sing-box binary missing'
+            if not os.path.exists(XRAY):
+                res['reason'] = 'xray binary missing'
                 return res
             xo = proxy.get('xhttp-opts', {}) or {}
             extra = {}
             for k, v in xo.items():
                 if not k.startswith('x-padding-'):
                     continue
-                camel = ''.join(w.capitalize() if i else w
-                                for i, w in enumerate(k.replace('x-padding-', 'xPadding').split('-')))
+                camel = ''.join(w.capitalize() if i else w for i, w in enumerate(k.replace('x-padding-', 'xPadding').split('-')))
                 extra[camel] = v
-            transport = {'type': 'xhttp',
-                         'host': xo.get('host', '') or proxy.get('servername', ''),
-                         'path': xo.get('path', '/') or '/', 'mode': xo.get('mode', 'stream-one') or 'stream-one'}
+            xhttp_settings = {}
+            xhttp_settings['host'] = xo.get('host', '') or proxy.get('servername', '')
+            xhttp_settings['path'] = xo.get('path', '/') or '/'
+            xhttp_settings['mode'] = xo.get('mode', 'stream-one') or 'stream-one'
             if extra:
-                transport['extra'] = extra
+                xhttp_settings['extra'] = extra
             cfg = {
-                'log': {'level': 'warn', 'output': 'sing-box.log'},
-                'inbounds': [{'type': 'socks', 'tag': 'socks-in',
-                              'listen': '127.0.0.1', 'listen_port': 1080}],
+                'log': {'loglevel': 'warning'},
+                'inbounds': [{'port': 1080, 'listen': '127.0.0.1', 'protocol': 'socks',
+                              'settings': {'auth': 'noauth', 'udp': True}}],
                 'outbounds': [
-                    {'type': 'vless', 'tag': 'proxy',
-                     'server': proxy['server'], 'server_port': int(proxy['port']),
-                     'uuid': proxy['uuid'], 'packet_encoding': 'xudp',
-                     'tls': {'enabled': True, 'server_name': proxy.get('servername', ''),
-                             'utls': {'enabled': True, 'fingerprint': 'chrome'},
-                             'alpn': ['h2']},
-                     'transport': transport},
-                    {'type': 'direct', 'tag': 'direct'},
+                    {'protocol': 'vless',
+                     'settings': {'vnext': [{'address': proxy['server'],
+                                              'port': int(proxy['port']),
+                                              'users': [{'id': proxy['uuid'], 'encryption': 'none'}]}]},
+                     'streamSettings': {
+                         'network': 'xhttp', 'security': 'tls',
+                         'tlsSettings': {'serverName': proxy.get('servername', ''),
+                                         'alpn': ['h2'], 'fingerprint': 'chrome'},
+                         'xhttpSettings': xhttp_settings}},
+                    {'protocol': 'freedom', 'tag': 'direct'},
                 ],
-                'route': {'final': 'proxy'},
             }
-            with open('sing-box.json', 'w') as f:
+            with open('xray.json', 'w') as f:
                 json.dump(cfg, f)
-            chk = subprocess.run([SINGBOX, 'check', '-c', 'sing-box.json'],
+            chk = subprocess.run([XRAY, '-test', '-c', 'xray.json'],
                                  capture_output=True, text=True, timeout=30)
             if chk.returncode != 0:
-                res['reason'] = 'sing-box config check failed: ' + (chk.stdout + chk.stderr)[-300:]
+                res['reason'] = 'xray config check failed: ' + (chk.stdout + chk.stderr)[-300:]
                 return res
-            log_f = open('sing-box-run.log', 'w')
-            pr = subprocess.Popen([SINGBOX, 'run', '-c', 'sing-box.json'],
+            log_f = open('xray-run.log', 'w')
+            pr = subprocess.Popen([XRAY, 'run', '-c', 'xray.json'],
                                   stdout=log_f, stderr=subprocess.STDOUT)
             try:
                 up = False
@@ -428,13 +429,13 @@ jobs:
                     except OSError:
                         pass
                 if not up:
-                    res['reason'] = 'sing-box did not start'
+                    res['reason'] = 'xray did not start'
                     return res
                 ok, code = http_via_socks(1080)
                 res['http_ok'] = ok
                 res['http_code'] = code
                 if not ok:
-                    res['reason'] = f'sing-box http check failed (code {code})'
+                    res['reason'] = f'xray http check failed (code {code})'
                     return res
                 stun_ok, stun_ms, stun_reason = udp_test(1080, STUN_TIMEOUT)
                 res['stun_ok'] = stun_ok
@@ -605,18 +606,18 @@ jobs:
                       tested_names.add(item[1])
                       udp_check(item)
                   print(f"UDP passed: {len(passed)} (priority {priority_passed})", flush=True)
-                  # sing-box 交叉验证：HTTP 最快的一台，同一 STUN 探针换一套实现跑
-                  singbox_cc = {'node': None, 'http_ok': False, 'http_code': '',
+                  # Xray-core 交叉验证：HTTP 最快的一台，同一 STUN 探针换一套实现跑
+                  xray_cc = {'node': None, 'http_ok': False, 'http_code': '',
                                 'stun_ok': False, 'stun_ms': None,
                                 'reason': 'no http-pass node'}
                   if http_pass:
                       try:
-                          singbox_cc = singbox_crosscheck(http_pass[0][2])
+                          xray_cc = xray_crosscheck(http_pass[0][2])
                       except Exception as e:
-                          singbox_cc = {'node': f"{http_pass[0][2].get('server')}:{http_pass[0][2].get('port')}",
+                          xray_cc = {'node': f"{http_pass[0][2].get('server')}:{http_pass[0][2].get('port')}",
                                         'http_ok': False, 'http_code': '', 'stun_ok': False,
                                         'stun_ms': None, 'reason': f'crosscheck error: {e}'}
-                  print(f"sing-box crosscheck: {json.dumps(singbox_cc, ensure_ascii=False)}", flush=True)
+                  print(f"xray crosscheck: {json.dumps(xray_cc, ensure_ascii=False)}", flush=True)
                   # 双关通过的按 UDP 延迟从低到高取前 TARGET 个
                   passed.sort(key=lambda x: x[2])
                   final_items = []
@@ -642,7 +643,7 @@ jobs:
                   out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': len(links),
                          'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
                          'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP (STUN probe) + sing-box crosscheck on fastest node',
-                         'singbox_crosscheck': singbox_cc,
+                         'xray_crosscheck': xray_cc,
                          'results': results,
                          'final_nodes': [{'name': q['name'], 'server': str(q.get('server')),
                                           'port': int(q.get('port')), 'type': q['type'],
@@ -688,7 +689,6 @@ jobs:
             clash.yaml
             test-mihomo.log
             test-mihomo-one.log
-            sing-box.log
-            sing-box-run.log
-            sing-box.json
+            xray-run.log
+            xray.json
           retention-days: 7
