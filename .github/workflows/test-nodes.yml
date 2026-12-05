@@ -4,13 +4,17 @@ name: Test Clash nodes (real traffic)
 # 在 GitHub-hosted runner 的干净网络上，用 Mihomo 对每个候选节点做真实流量测试，
 # 只把通过测试的节点写进 clash.yaml。替代本 VM 上测不准的检查（VM 出口透明代理会拦截直连）。
 # 通过标准 = HTTP 204 通过 + UDP 通过（WhatsApp 通话需要 UDP relay）。
-# 节点源（2026-12-05 起）：用户自己的订阅，存在仓库 secret USER_SUB_URL 里，
-# workflow 里只用 ${{ secrets.USER_SUB_URL }} 引用，订阅地址和 token 绝不写进仓库文件、
-# 日志或报告。订阅返回 base64，解码后是 vless 链接（xhttp + TLS，同一 UUID）。
-# 2026-12-05 修订：UDP 测试改为地区优先（先测 JP/HK/SG/TW/KR，再测其余），
-# 并给 JP/SG/HK/TW/KR 预留至少 5 个名额（runner 在美国，纯按延迟排会把日/新挤掉）；
-# UDP 延迟超过 3000ms 视为不通过（WhatsApp 通话太慢）；旗帜识别表扩到常见国家。
-# 双关通过的节点按 UDP 延迟从低到高取前 15 个。
+# 节点源（2026-12-05 12:45 起）：Hidashimora/free-vpn-anti-rkn 聚合仓库的 5 个列表
+#（短版，各 ≤300 个；基础地址 https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs/）：
+# 30 VLESS Reality white mobile（142）、33 CIDR VK/Ya/CDN/Beeline（197）、
+# 28.1 VLESS all 短版（300）、32.1 WHITE-CIDR-RU-all 短版（172）、29 VLESS mobile（150）。
+# 合计 961 条链接，协议几乎全是 vless（955），另有 trojan 5、ss 1；无 vmess/hy2。
+# 33.1（WHITE-CIDR-RU-checked）只有 5 条且已全部包含在 33.txt 里，不单独拉。
+# 18 号列表就是之前用过的 free18，用户说过不靠谱，不测它。
+# 用户自己的订阅（secret USER_SUB_URL）不再是候选池：那 40 个 xhttp 节点
+# 服务器端不支持 UDP（五轮实测定论），订阅里现有的 15 个 SUB 节点只验过 HTTP；
+# 换池后 UDP 重新作为硬门槛（STUN 探针），WhatsApp 靠双关通过的节点。
+# 仓库每 4 小时 GitHub Actions 更新一次，列表内容会变，候选以每次拉到的为准。
 # UDP 办法（2026-12-05 第四轮起改成 STUN 探针）：经 Mihomo SOCKS5 做 UDP ASSOCIATE，
 # 向 stun.l.google.com:19302（备选 stun.cloudflare.com:3478）发 STUN Binding Request，
 # 收到匹配的 Binding Success Response 即证明 UDP 能经该节点中继到公网并返回。
@@ -44,9 +48,11 @@ name: Test Clash nodes (real traffic)
 # 40 测、26 个 HTTP 通过、STUN 仍是 0；Xray-core 交叉验证：HTTP 通（204）、
 # STUN 同样 timeout。两套实现、两种探针（DNS/STUN）全部 UDP 超时，而 HTTP 正常，
 # 结论：这批 xhttp 节点服务器端不支持 UDP（大概率 Cloudflare 前置不转发 UDP）。
-# UDP 不再作为订阅更新的硬门槛：workflow 每次同时输出 clash-http.yaml
-#（HTTP 延迟最低的前 15 个），每日定时任务用它刷新订阅里的 15 个 SUB 节点；
-# WhatsApp 通话请用订阅里用户自给的 10 个非 xhttp 节点（VMess/hy2/VLESS-Reality）。
+# UDP 重新作为订阅更新的硬门槛（2026-12-05 12:45 起，换池后）：workflow 每次同时输出
+# clash.yaml（HTTP+STUN 双关通过、按 STUN 延迟取前 15 个）和 clash-http.yaml
+#（HTTP 延迟最低的前 15 个，仅当双关通过 <15 时作参考，不自动进订阅）。
+# 每日定时任务用双关通过的 clash.yaml 刷新订阅里的 15 个 SUB 节点；双关通过 <15
+# 时保留前一天的订阅文件，不回退、不推送。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -58,7 +64,7 @@ permissions:
 jobs:
   test-nodes:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Download Mihomo (pinned version)
         run: |
@@ -83,24 +89,32 @@ jobs:
           chmod +x xray
           ./xray version
 
-      - name: Download user subscription pool
+      - name: Download Hidashimora pool (5 lists)
         run: |
-          # 节点源：用户自己的订阅（GitHub secret USER_SUB_URL）。只引用 secret，
-          # 绝不在日志里打印订阅地址；返回内容是 base64，解码后得 vless 链接。
-          curl -sL -o sub.b64 "${{ secrets.USER_SUB_URL }}"
-          base64 -d sub.b64 > user-sub.txt
-          N=$(grep -c '^vless://' user-sub.txt || true)
-          echo "subscription vless links: $N"
-          test "$N" -ge 1
+          # 节点源：Hidashimora/free-vpn-anti-rkn 的 5 个列表（短版，各 ≤300 个）。
+          # 30 VLESS Reality white mobile、33 CIDR VK/Ya/CDN/Beeline、28.1 VLESS all 短版、
+          # 32.1 WHITE-CIDR-RU-all 短版、29 VLESS mobile。18 号就是 free18，不测它。
+          # 每行写成 "列表号|链接" 存进 pool.txt，供测试脚本按列表统计通过情况。
+          BASE="https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/main/configs"
+          rm -f pool.txt
+          for f in 30.txt 33.txt 28.1.txt 32.1.txt 29.txt; do
+            L="${f%.txt}"
+            echo "downloading list $L ..."
+            curl -fsSL --retry 3 --retry-delay 5 -o "list-$f" "$BASE/$f"
+            grep '://' "list-$f" | awk -v L="$L" '{print L"|"$0}' >> pool.txt
+          done
+          N=$(wc -l < pool.txt)
+          echo "pool links: $N"
+          test "$N" -ge 100
           python3 -m pip install -q pyyaml
 
       - name: Write test script
         run: |
           cat > test_nodes.py << 'PYEOF'
-          import json, subprocess, time, sys, os, socket, random, struct, urllib.request, urllib.parse
+          import json, subprocess, time, sys, os, socket, random, struct, base64, urllib.request, urllib.parse
           import yaml
 
-          POOL = 'user-sub.txt'
+          POOL = 'pool.txt'
           MIHOMO = './mihomo'
           TARGET = 15
           HTTP_TIMEOUT = 10
@@ -109,6 +123,7 @@ jobs:
           XRAY = './xray'
           URLTEST_WAIT = 240
           UDP_MAX_MS = 3000
+          UDP_TEST_CAP = 150
           PRIORITY_QUOTA = 5
 
           BAD = ('电报', '日期', '免费VPN', '每天更新', '请加', '失联', '订阅', '机场')
@@ -120,7 +135,11 @@ jobs:
                    '🇮🇪': 'IE', '🇳🇴': 'NO', '🇩🇰': 'DK', '🇫🇮': 'FI', '🇨🇿': 'CZ', '🇭🇺': 'HU',
                    '🇬🇷': 'GR', '🇵🇹': 'PT', '🇮🇱': 'IL', '🇦🇪': 'AE', '🇿🇦': 'ZA', '🇦🇷': 'AR',
                    '🇨🇱': 'CL', '🇰🇿': 'KZ', '🇪🇬': 'EG', '🇳🇬': 'NG', '🇵🇰': 'PK', '🇧🇩': 'BD',
-                   '🇮🇸': 'IS', '🇲🇪': 'ME'}
+                   '🇮🇸': 'IS', '🇲🇪': 'ME', '🇱🇹': 'LT', '🇫🇮': 'FI', '🇧🇬': 'BG', '🇦🇹': 'AT',
+                   '🇱🇻': 'LV', '🇪🇪': 'EE', '🇷🇴': 'RO', '🇸🇮': 'SI', '🇭🇷': 'HR', '🇷🇸': 'RS',
+                   '🇬🇪': 'GE', '🇦🇲': 'AM', '🇧🇾': 'BY', '🇲🇩': 'MD', '🇺🇿': 'UZ', '🇦🇿': 'AZ',
+                   '🇹🇲': 'TM', '🇹🇯': 'TJ', '🇰🇬': 'KG', '🇲🇳': 'MN', '🇸🇰': 'SK', '🇱🇺': 'LU',
+                   '🇧🇪': 'BE', '🇲🇹': 'MT', '🇨🇾': 'CY', '🇦🇱': 'AL', '🇧🇦': 'BA', '🇲🇰': 'MK'}
           CTL = 'http://127.0.0.1:9090'
 
           def region_of(name):
@@ -142,9 +161,20 @@ jobs:
           def type_rank(t):
               return {'vless': 0, 'trojan': 1, 'ss': 2}[t]
 
+          def b64d(s):
+              s = s.strip()
+              pad = '=' * (-len(s) % 4)
+              for dec in (base64.b64decode, base64.urlsafe_b64decode):
+                  try:
+                      return dec(s + pad).decode('utf-8', 'replace')
+                  except Exception:
+                      continue
+              return ''
+
           def parse_vless(link):
-              """把订阅里的 vless:// 链接转成 Mihomo proxy dict。
-              xhttp 参数按 mihomo 的 xhttp-opts 原样映射，不丢弃。"""
+              """vless:// 链接转 Mihomo proxy dict。支持 tcp/ws/grpc/xhttp/raw，
+              security tls/reality/none；REALITY short-id '/' 非法，转为空串
+              （2026-12-05 教训：'/' 导致 Clash Verge 整文件校验失败）。"""
               try:
                   u = urllib.parse.urlparse(link.strip())
               except Exception:
@@ -164,41 +194,262 @@ jobs:
               if not uuid or not server or not port:
                   return None
               frag = urllib.parse.unquote(u.fragment or '')
-              extra = {}
-              try:
-                  extra = json.loads(one('extra', '{}'))
-              except Exception:
-                  extra = {}
-              if one('type', '') != 'xhttp':
+              sec = one('security', '')
+              net = one('type', 'tcp') or 'tcp'
+              if net == 'raw':
+                  net = 'tcp'
+              if net not in ('tcp', 'ws', 'grpc', 'xhttp'):
                   return None
-              xo = {
-                  'path': one('path', '/') or '/',
+              p = {'name': frag or f'{server}:{port}', 'type': 'vless',
+                   'server': server, 'port': int(port), 'uuid': uuid, 'udp': True}
+              if one('flow', ''):
+                  p['flow'] = one('flow')
+              enc = one('encryption', '')
+              if enc != '':
+                  p['encryption'] = enc
+              if sec == 'tls':
+                  p['tls'] = True
+                  p['servername'] = one('sni', '') or one('host', server)
+                  if one('fp', ''):
+                      p['client-fingerprint'] = one('fp')
+                  if one('alpn', ''):
+                      p['alpn'] = [a.strip() for a in one('alpn').split(',') if a.strip()]
+                  if one('allowInsecure', '') == '1':
+                      p['skip-cert-verify'] = True
+              elif sec == 'reality':
+                  p['tls'] = True
+                  p['servername'] = one('sni', '') or server
+                  if one('fp', ''):
+                      p['client-fingerprint'] = one('fp')
+                  ropts = {}
+                  if one('pbk', ''):
+                      ropts['public-key'] = one('pbk')
+                  spx = one('spx', '')
+                  ropts['short-id'] = '' if spx == '/' else spx
+                  if ropts:
+                      p['reality-opts'] = ropts
+              if net == 'ws':
+                  p['network'] = 'ws'
+                  opts = {}
+                  if one('path', ''):
+                      opts['path'] = one('path')
+                  if one('host', ''):
+                      opts['headers'] = {'Host': one('host')}
+                  if opts:
+                      p['ws-opts'] = opts
+              elif net == 'grpc':
+                  p['network'] = 'grpc'
+                  svc = one('serviceName', '') or one('path', '')
+                  if svc:
+                      p['grpc-opts'] = {'grpc-service-name': svc}
+              elif net == 'xhttp':
+                  p['network'] = 'xhttp'
+                  p['packet-encoding'] = 'xudp'
+                  extra = {}
+                  try:
+                      extra = json.loads(one('extra', '{}'))
+                  except Exception:
+                      extra = {}
+                  xo = {'path': one('path', '/') or '/',
+                        'host': one('host', ''),
+                        'mode': one('mode', 'stream-one') or 'stream-one',
+                        'x-padding-obfs-mode': bool(extra.get('xPaddingObfsMode', False)),
+                        'x-padding-method': str(extra.get('xPaddingMethod', '')),
+                        'x-padding-placement': str(extra.get('xPaddingPlacement', '')),
+                        'x-padding-header': str(extra.get('xPaddingHeader', '')),
+                        'x-padding-key': str(extra.get('xPaddingKey', ''))}
+                  xo = {k: v for k, v in xo.items() if not (isinstance(v, str) and v == '')}
+                  if one('alpn', ''):
+                      p['alpn'] = [a.strip() for a in one('alpn').split(',') if a.strip()]
+                  elif sec == 'tls':
+                      p['alpn'] = ['h2']
+                  if sec == 'tls' and 'servername' not in p:
+                      p['servername'] = one('sni', '') or one('host', server)
+                  if one('fp', ''):
+                      p['client-fingerprint'] = one('fp')
+                  p['xhttp-opts'] = xo
+              return p
 
-                  'host': one('host', ''),
-                  'mode': one('mode', 'stream-one') or 'stream-one',
-                  'x-padding-obfs-mode': bool(extra.get('xPaddingObfsMode', False)),
-                  'x-padding-method': str(extra.get('xPaddingMethod', '')),
-                  'x-padding-placement': str(extra.get('xPaddingPlacement', '')),
-                  'x-padding-header': str(extra.get('xPaddingHeader', '')),
-                  'x-padding-key': str(extra.get('xPaddingKey', '')),
-              }
-              xo = {k: v for k, v in xo.items() if not (isinstance(v, str) and v == '')}
-              return {
-                  'name': frag or f'{server}:{port}',
-                  'type': 'vless',
-                  'server': server,
-                  'port': int(port),
-                  'uuid': uuid,
-                  'udp': True,
-                  'packet-encoding': 'xudp',
-                  'tls': True,
-                  'servername': one('sni', '') or one('host', server),
-                  'client-fingerprint': one('fp', 'chrome') or 'chrome',
-                  'alpn': ['h2'],
-                  'network': 'xhttp',
-                  'encryption': '',
-                  'xhttp-opts': xo,
-              }
+          def parse_trojan(link):
+              try:
+                  u = urllib.parse.urlparse(link.strip())
+              except Exception:
+                  return None
+              if u.scheme != 'trojan':
+                  return None
+              q = urllib.parse.parse_qs(u.query)
+              def one(k, default=''):
+                  v = q.get(k)
+                  return v[0] if v else default
+              pwd = urllib.parse.unquote(u.username or '')
+              server = u.hostname or ''
+              try:
+                  port = u.port
+              except ValueError:
+                  return None
+              if not pwd or not server or not port:
+                  return None
+              frag = urllib.parse.unquote(u.fragment or '')
+              p = {'name': frag or f'{server}:{port}', 'type': 'trojan',
+                   'server': server, 'port': int(port), 'password': pwd, 'udp': True}
+              net = one('type', 'tcp') or 'tcp'
+              p['tls'] = True
+              p['servername'] = one('sni', '') or one('host', server)
+              if one('fp', ''):
+                  p['client-fingerprint'] = one('fp')
+              if one('alpn', ''):
+                  p['alpn'] = [a.strip() for a in one('alpn').split(',') if a.strip()]
+              if one('allowInsecure', '') == '1':
+                  p['skip-cert-verify'] = True
+              if net == 'ws':
+                  p['network'] = 'ws'
+                  opts = {}
+                  if one('path', ''):
+                      opts['path'] = one('path')
+                  if one('host', ''):
+                      opts['headers'] = {'Host': one('host')}
+                  if opts:
+                      p['ws-opts'] = opts
+              elif net == 'grpc':
+                  p['network'] = 'grpc'
+                  svc = one('serviceName', '') or one('path', '')
+                  if svc:
+                      p['grpc-opts'] = {'grpc-service-name': svc}
+              return p
+
+          def parse_ss(link):
+              try:
+                  u = urllib.parse.urlparse(link.strip())
+              except Exception:
+                  return None
+              if u.scheme != 'ss':
+                  return None
+              q = urllib.parse.parse_qs(u.query)
+              if 'plugin' in q:
+                  return None
+              frag = urllib.parse.unquote(u.fragment or '')
+              rest = link.strip()[5:]
+              if '#' in rest:
+                  rest = rest.split('#', 1)[0]
+              if '?' in rest:
+                  rest = rest.split('?', 1)[0]
+              if '@' in rest:
+                  userinfo, hostport = rest.rsplit('@', 1)
+              else:
+                  dec = b64d(rest)
+                  if '@' not in dec:
+                      return None
+                  userinfo, hostport = dec.rsplit('@', 1)
+              if ':' in userinfo and all(ord(c) < 128 for c in userinfo) and '+' not in userinfo and '/' not in userinfo:
+                  cred = userinfo
+              else:
+                  cred = b64d(userinfo)
+              if ':' not in cred:
+                  return None
+              method, password = cred.split(':', 1)
+              if ':' in hostport:
+                  server, port = hostport.rsplit(':', 1)
+              else:
+                  return None
+              try:
+                  port = int(port)
+              except ValueError:
+                  return None
+              server = urllib.parse.unquote(server)
+              if not method or not server or not port:
+                  return None
+              return {'name': frag or f'{server}:{port}', 'type': 'ss',
+                      'server': server, 'port': port, 'cipher': method,
+                      'password': password, 'udp': True}
+
+          def parse_vmess(link):
+              try:
+                  j = json.loads(b64d(link.strip()[8:]))
+              except Exception:
+                  return None
+              if not isinstance(j, dict):
+                  return None
+              server = str(j.get('add', ''))
+              try:
+                  port = int(j.get('port', 0))
+              except (ValueError, TypeError):
+                  return None
+              if not str(j.get('id', '')) or not server or not port:
+                  return None
+              net = str(j.get('net', 'tcp'))
+              if net not in ('tcp', 'ws', 'grpc'):
+                  return None
+              p = {'name': str(j.get('ps', '')) or f'{server}:{port}', 'type': 'vmess',
+                   'server': server, 'port': port, 'uuid': str(j.get('id', '')),
+                   'alterId': int(j.get('aid', 0) or 0), 'cipher': str(j.get('scy', 'auto') or 'auto'),
+                   'udp': True}
+              if str(j.get('tls', '')) == 'tls':
+                  p['tls'] = True
+                  if j.get('sni'):
+                      p['servername'] = str(j['sni'])
+              if net == 'ws':
+                  p['network'] = 'ws'
+                  opts = {}
+                  if j.get('path'):
+                      opts['path'] = str(j['path'])
+                  if j.get('host'):
+                      opts['headers'] = {'Host': str(j['host'])}
+                  if opts:
+                      p['ws-opts'] = opts
+              elif net == 'grpc':
+                  p['network'] = 'grpc'
+                  if j.get('path'):
+                      p['grpc-opts'] = {'grpc-service-name': str(j['path'])}
+              return p
+
+          def parse_hy2(link):
+              try:
+                  u = urllib.parse.urlparse(link.strip())
+              except Exception:
+                  return None
+              if u.scheme not in ('hy2', 'hysteria2'):
+                  return None
+              q = urllib.parse.parse_qs(u.query)
+              def one(k, default=''):
+                  v = q.get(k)
+                  return v[0] if v else default
+              pwd = urllib.parse.unquote(u.username or '')
+              server = u.hostname or ''
+              try:
+                  port = u.port
+              except ValueError:
+                  return None
+              if not pwd or not server or not port:
+                  return None
+              frag = urllib.parse.unquote(u.fragment or '')
+              p = {'name': frag or f'{server}:{port}', 'type': 'hysteria2',
+                   'server': server, 'port': int(port), 'password': pwd, 'udp': True}
+              if one('sni', ''):
+                  p['sni'] = one('sni')
+              if one('insecure', '') == '1':
+                  p['skip-cert-verify'] = True
+              if one('obfs', ''):
+                  p['obfs'] = one('obfs')
+                  if one('obfs-password', ''):
+                      p['obfs-password'] = one('obfs-password')
+              return p
+
+          def parse_link(link):
+              scheme = link.strip().split('://', 1)[0].lower()
+              if scheme == 'vless':
+                  return parse_vless(link)
+              if scheme == 'trojan':
+                  return parse_trojan(link)
+              if scheme == 'ss':
+                  return parse_ss(link)
+              if scheme == 'vmess':
+                  return parse_vmess(link)
+              if scheme in ('hy2', 'hysteria2'):
+                  return parse_hy2(link)
+              return None
+
+          SHORT_TYPE = {'vless': 'vless', 'trojan': 'trojan', 'ss': 'ss',
+                        'vmess': 'vmess', 'hysteria2': 'hy2'}
 
           def api_get(path):
               try:
@@ -463,23 +714,40 @@ jobs:
                 except Exception:
                     pass
 
+          def cand_key(p):
+              return (p['type'], p['server'], p['port'],
+                      str(p.get('network', '')), str(p.get('servername', '')),
+                      str(p.get('ws-opts', {}).get('path', '')),
+                      str(p.get('xhttp-opts', {}).get('path', '')),
+                      str(p.get('grpc-opts', {}).get('grpc-service-name', '')))
+
           def main():
-              links = [l.strip() for l in open(POOL) if l.strip().startswith('vless://')]
-              print(f"pool total: {len(links)}", flush=True)
+              raw_lines = [l.strip() for l in open(POOL) if l.strip() and '://' in l]
+              print(f"pool total: {len(raw_lines)}", flush=True)
+              per_list = {}
+              src_of = {}
               cands = []
               seen = set()
-              for link in links:
-                  p = parse_vless(link)
+              for line in raw_lines:
+                  if '|' in line:
+                      src_list, link = line.split('|', 1)
+                  else:
+                      src_list, link = '?', line
+                  st = per_list.setdefault(src_list, {'links': 0, 'candidates': 0,
+                                                      'http_pass': 0, 'udp_pass': 0})
+                  st['links'] += 1
+                  p = parse_link(link)
                   if p is None:
                       continue
                   name = str(p.get('name', ''))
                   if any(b in name for b in BAD):
                       continue
-                  key = (p['type'], p['server'], p['port'],
-                         p.get('xhttp-opts', {}).get('path', ''), p.get('servername', ''))
+                  key = cand_key(p)
                   if key in seen:
                       continue
                   seen.add(key)
+                  src_of[key] = src_list
+                  st['candidates'] += 1
                   cands.append(p)
               cands.sort(key=lambda p: (region_rank(region_of(str(p.get('name', '')))), type_rank(p['type'])))
               print(f"candidates after filter: {len(cands)}", flush=True)
@@ -563,11 +831,15 @@ jobs:
                       rec = {'name': str(p.get('name')), 'server': str(p.get('server')),
                              'port': int(p.get('port')), 'type': p.get('type'),
                              'region': region_of(str(p.get('name', ''))),
+                             'source_list': src_of.get(cand_key(p), '?'),
                              'status': 'fail', 'latency_ms': h_ms,
                              'http_status': h_status, 'http_latency_ms': h_ms, 'http_reason': h_reason,
                              'udp_status': 'fail', 'udp_latency_ms': None,
                              'udp_reason': 'skipped (http failed)' if h_status != 'pass' else ''}
                       if h_status == 'pass':
+                          per_list.setdefault(src_of.get(cand_key(p), '?'),
+                                             {'links': 0, 'candidates': 0, 'http_pass': 0,
+                                              'udp_pass': 0})['http_pass'] += 1
                           http_pass.append((h_ms, n, p, rec))
                       results.append(rec)
                   http_pass.sort(key=lambda x: x[0])
@@ -596,6 +868,9 @@ jobs:
                       print(f"udp {rec['region']} {rec['type']} {rec['server']}:{rec['port']} -> {rec['udp_status']} {udp_ms}ms ({udp_reason})", flush=True)
                       if udp_ok:
                           rec['status'] = 'pass'
+                          per_list.setdefault(rec.get('source_list', '?'),
+                                             {'links': 0, 'candidates': 0, 'http_pass': 0,
+                                              'udp_pass': 0})['udp_pass'] += 1
                           passed.append((h_ms, p, udp_ms))
                       return udp_ok
 
@@ -611,29 +886,40 @@ jobs:
                   for item in http_pass:
                       if len(passed) >= TARGET:
                           break
+                      if len(tested_names) >= UDP_TEST_CAP:
+                          print(f"udp test cap reached: {UDP_TEST_CAP} tested, stopping", flush=True)
+                          break
                       if item[1] in tested_names:
                           continue
                       tested_names.add(item[1])
                       udp_check(item)
                   print(f"UDP passed: {len(passed)} (priority {priority_passed})", flush=True)
-                  # Xray-core 交叉验证：HTTP 最快的一台，同一 STUN 探针换一套实现跑
+                  # Xray-core 交叉验证：只对 vless xhttp 的最快节点跑（Xray 是 XHTTP/XUDP
+                  # 参考实现；其他协议/网络的交叉验证不在此做，Mihomo 的 STUN 结果已足够）。
                   xray_cc = {'node': None, 'http_ok': False, 'http_code': '',
                                 'stun_ok': False, 'stun_ms': None,
                                 'reason': 'no http-pass node'}
                   if http_pass:
-                      try:
-                          xray_cc = xray_crosscheck(http_pass[0][2])
-                      except Exception as e:
-                          xray_cc = {'node': f"{http_pass[0][2].get('server')}:{http_pass[0][2].get('port')}",
+                      fastest = http_pass[0][2]
+                      if fastest.get('type') == 'vless' and fastest.get('network') == 'xhttp':
+                          try:
+                              xray_cc = xray_crosscheck(fastest)
+                          except Exception as e:
+                              xray_cc = {'node': f"{fastest.get('server')}:{fastest.get('port')}",
+                                            'http_ok': False, 'http_code': '', 'stun_ok': False,
+                                            'stun_ms': None, 'reason': f'crosscheck error: {e}'}
+                      else:
+                          xray_cc = {'node': f"{fastest.get('server')}:{fastest.get('port')}",
                                         'http_ok': False, 'http_code': '', 'stun_ok': False,
-                                        'stun_ms': None, 'reason': f'crosscheck error: {e}'}
+                                        'stun_ms': None,
+                                        'reason': f"skipped: fastest node is {fastest.get('type')}/{fastest.get('network', 'tcp')}, crosscheck only for vless xhttp"}
                   print(f"xray crosscheck: {json.dumps(xray_cc, ensure_ascii=False)}", flush=True)
                   # 双关通过的按 UDP 延迟从低到高取前 TARGET 个
                   passed.sort(key=lambda x: x[2])
                   final_items = []
                   for j, (ms, p, udp_ms) in enumerate(passed[:TARGET], 1):
                       q = dict(p)
-                      q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{p['type']}"
+                      q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{SHORT_TYPE.get(p['type'], p['type'])}"
                       final_items.append((ms, q, udp_ms))
                   clash = {
                       'port': 7890,
@@ -655,7 +941,7 @@ jobs:
                   http_items = []
                   for j, (ms, n, p, rec) in enumerate(http_pass[:TARGET], 1):
                       q = dict(p)
-                      q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{p['type']}"
+                      q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{SHORT_TYPE.get(p['type'], p['type'])}"
                       http_items.append((ms, q))
                   clash_http = {
                       'port': 7890,
@@ -672,8 +958,9 @@ jobs:
                   }
                   with open('clash-http.yaml', 'w') as f:
                       yaml.safe_dump(clash_http, f, allow_unicode=True, sort_keys=False)
-                  out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': len(links),
+                  out = {'source': 'hidashimora/free-vpn-anti-rkn lists 30/33/28.1/32.1/29 (short versions)', 'pool_total': len(raw_lines),
                          'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
+                         'per_list': per_list,
                          'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP (STUN probe) + xray crosscheck on fastest node',
                          'xray_crosscheck': xray_cc,
                          'results': results,
@@ -699,8 +986,8 @@ jobs:
               main()
           except Exception as e:
               print(f"ERROR: {e}", flush=True)
-              out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': 0, 'candidates': 0,
-                     'tested': 0, 'passed': 0, 'results': [],
+              out = {'source': 'hidashimora/free-vpn-anti-rkn lists 30/33/28.1/32.1/29 (short versions)', 'pool_total': 0, 'candidates': 0,
+                     'tested': 0, 'passed': 0, 'per_list': {}, 'results': [],
                      'final_nodes': [], 'error': str(e)}
               with open('test-result.json', 'w') as f:
                   json.dump(out, f, ensure_ascii=False, indent=2)
