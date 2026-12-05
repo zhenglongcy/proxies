@@ -21,6 +21,9 @@ name: Test Clash nodes (real traffic)
 # 订阅链接里的 type=xhttp、mode=stream-one、extra 的 xPadding 参数按 mihomo 的
 # xhttp-opts 字段原样映射（path/host/mode/x-padding-*），不丢弃、不静默降级。
 # 写测试配置后先跑 mihomo -t 校验，xhttp 不支持会直接报错、不会静默出空结果。
+# UDP 说明：VLESS 走 xhttp 时 UDP 必须用 packet-encoding: xudp（Xray 的 XUDP 编码），
+# 只写 udp: true 不够——2026-12-05 第一轮新源实测 27 个 HTTP 通过、UDP 全灭
+# （udp dns timeout），原因就是没加这个字段；补上后重测。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -150,6 +153,7 @@ jobs:
                   'port': int(port),
                   'uuid': uuid,
                   'udp': True,
+                  'packet-encoding': 'xudp',
                   'tls': True,
                   'servername': one('sni', '') or one('host', server),
                   'client-fingerprint': one('fp', 'chrome') or 'chrome',
