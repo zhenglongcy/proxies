@@ -3,192 +3,449 @@ socks-port: 7891
 allow-lan: false
 mode: rule
 log-level: info
-external-controller: 127.0.0.1:9090
-dns:
-  enable: true
-  ipv6: false
-  nameserver:
-  - 223.5.5.5
-  - 8.8.8.8
 proxies:
-- type: ss
-  name: US-01-ss
-  server: 15.204.247.244
+- name: NL-01-vless
+  server: 188.114.99.7
   port: 443
-  password: pKEW8JPByTVTLtM
-  cipher: aes-256-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: US-02-ss
-  server: 198.98.53.130
-  port: 443
-  password: eDfN7SODQceIOmIAbtJJtK
-  cipher: chacha20-ietf-poly1305
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: US-03-ss
-  server: 200.102.179.179
-  port: 8388
-  password: itzvpn@321
-  cipher: aes-256-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: vless
-  name: US-04-vless
-  server: 195.211.98.43
-  port: 443
-  uuid: 1b4b11d5-4c2d-4533-9a55-636757cdee94
-  flow: xtls-rprx-vision
-  udp: true
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
   tls: true
-  servername: www.cloudflare.com
-  sni: www.cloudflare.com
+  alpn: &id001
+  - h2
   skip-cert-verify: false
+  servername: v1.k03.ccwu.cc
   client-fingerprint: chrome
-  reality-opts:
-    public-key: xPnpkXu5qfwIArlHKvJsqKJnGdGbJK1tT2GzWMyLohA
-    short-id: 9c56fddf237e8eaf
-- type: vless
-  name: US-05-vless
-  server: 38.107.232.36
-  port: 80
-  uuid: 18cf8db1-9f86-43f7-baa0-382efb7f2dfa
+  network: xhttp
+  xhttp-opts: &id002
+    path: /
+    host: v1.k03.ccwu.cc
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
   udp: true
-  tls: false
-  skip-cert-verify: false
-  network: ws
-  ws-opts:
-    path: /vless/
-- type: ss
-  name: US-06-ss
-  server: 173.244.56.6
-  port: 443
-  password: shadowsocks
-  cipher: aes-128-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: vless
-  name: US-07-vless
-  server: 38.145.220.193
-  port: 443
-  uuid: 07a4351f-f5c8-4739-b70a-f76c08c9c9a0
-  flow: xtls-rprx-vision
-  udp: true
+- name: DE-01-vless
+  server: 172.64.68.219
+  port: 2053
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
   tls: true
-  servername: www.cloudflare.com
-  sni: www.cloudflare.com
+  alpn:
+  - h2
   skip-cert-verify: false
+  servername: v4.k04.us.ci
   client-fingerprint: chrome
-  reality-opts:
-    public-key: vVI2d7f6Kor_qq5G9dj9Mgl3uzN0aN9EVndPbP3y5GY
-    short-id: 446efed1ff571486
-- type: ss
-  name: GB-08-ss
-  server: 141.98.101.179
-  port: 443
-  password: shadowsocks
-  cipher: aes-128-gcm
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v4.k04.us.ci
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
   udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: GB-09-ss
-  server: 141.98.101.182
-  port: 443
-  password: shadowsocks
-  cipher: aes-128-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: GB-10-ss
-  server: 141.98.101.181
-  port: 443
-  password: shadowsocks
-  cipher: aes-128-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: GB-11-ss
-  server: 141.98.101.178
-  port: 443
-  password: shadowsocks
-  cipher: aes-128-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: JP-12-ss
-  server: 84.247.155.196
-  port: 443
-  password: 3eOFeNssde7PYYMv
-  cipher: aes-256-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: ss
-  name: JP-13-ss
-  server: 84.247.155.196
-  port: 80
-  password: 3eOFeNssde7PYYMv
-  cipher: aes-256-gcm
-  udp: true
-  tls: false
-  skip-cert-verify: false
-- type: vless
-  name: SG-14-vless
-  server: 45.32.126.249
-  port: 443
-  uuid: 96288035-2526-4bc6-83f2-efbe3814d6c3
-  flow: xtls-rprx-vision
-  udp: true
+- name: SG-01-vless
+  server: 104.18.46.53
+  port: 2083
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
   tls: true
-  servername: www.microsoft.com
-  sni: www.microsoft.com
+  alpn:
+  - h2
   skip-cert-verify: false
+  servername: v5.k05.ccwu.cc
   client-fingerprint: chrome
-  reality-opts:
-    public-key: 4ZGbaBrIMTMJtJCzU-vyyLPT1nMVXSEadUYdxL6jQUk
-    short-id: aac3e885ab704d81
-- type: vless
-  name: TW-15-vless
-  server: 212.115.55.88
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v5.k05.ccwu.cc
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: US-01-vless
+  server: kali.download
+  port: 2087
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v5.k05.ccwu.cc
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v5.k05.ccwu.cc
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-02-vless
+  server: openai.com
+  port: 2053
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v6.k05.de5.net
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v6.k05.de5.net
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: DE-02-vless
+  server: 172.67.69.207
+  port: 443
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v1.k03.ccwu.cc
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v1.k03.ccwu.cc
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: DE-03-vless
+  server: 104.24.163.67
+  port: 2087
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v3.k03.cc.cd
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v3.k03.cc.cd
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-03-vless
+  server: 172.64.156.231
+  port: 2053
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v3.k03.cc.cd
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v3.k03.cc.cd
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-04-vless
+  server: 172.64.158.69
+  port: 2087
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v6.k05.de5.net
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v6.k05.de5.net
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-05-vless
+  server: 172.64.146.9
   port: 8443
-  uuid: ccfeb51c-4d82-498c-a35a-d5681e2e17ef
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v6.k05.de5.net
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v6.k05.de5.net
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-06-vless
+  server: 104.18.33.19
+  port: 2083
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v3.k03.cc.cd
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v3.k03.cc.cd
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-07-vless
+  server: 188.164.248.172
+  port: 2083
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v4.k04.us.ci
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v4.k04.us.ci
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-08-vless
+  server: 172.64.229.112
+  port: 2083
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v5.k05.ccwu.cc
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v5.k05.ccwu.cc
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-09-vless
+  server: 104.18.34.165
+  port: 2096
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn:
+  - h2
+  skip-cert-verify: false
+  servername: v5.k05.ccwu.cc
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts:
+    path: /
+    host: v5.k05.ccwu.cc
+    mode: stream-one
+    x-padding-header: f14dc5
+    x-padding-key: _20446e
+    x-padding-method: tokenish
+    x-padding-obfs-mode: true
+    x-padding-placement: queryInHeader
+  udp: true
+- name: SG-10-vless
+  server: 188.114.99.7
+  port: 443
+  type: vless
+  uuid: bf14dc50-e9f2-49fd-8642-620446edeafb
+  tls: true
+  alpn: *id001
+  skip-cert-verify: false
+  servername: v1.k03.ccwu.cc
+  client-fingerprint: chrome
+  network: xhttp
+  xhttp-opts: *id002
+  udp: true
+- name: 独享日本-07
+  type: vmess
+  server: 108.171.45.138
+  port: 32552
+  uuid: bee8eee6-435c-49ed-af0c-0dfb75eca7e1
+  alterId: 0
+  cipher: auto
+  udp: true
+  network: ws
+- name: 独享马来-08
+  type: vmess
+  server: awsxjp.1000morning.xyz
+  port: 22331
+  uuid: 50f6a5fe-f885-48be-b847-35e33a78341a
+  alterId: 0
+  cipher: auto
+  udp: true
+  network: ws
+- name: 独享韩国or-05
+  type: vmess
+  server: 161.118.136.62
+  port: 23620
+  uuid: 6843fee4-fb63-4e90-bda9-039e68aa0c43
+  alterId: 0
+  cipher: auto
+  udp: true
+  network: ws
+- name: 独享韩国-06
+  type: vmess
+  server: 108.165.140.241
+  port: 12235
+  uuid: 6843fee4-fb63-4e90-bda9-039e68aa0c43
+  alterId: 0
+  cipher: auto
+  udp: true
+  network: grpc
+- name: 🇰🇷kr-oracle
+  type: hysteria2
+  server: 168.107.51.109
+  port: 34727
+  password: a6bcc2f8-0526-465d-8254-6a0f852aba44
+  udp: true
+  sni: www.cloudflare.com
+  skip-cert-verify: true
+- name: 🇰🇷kr-oracle-wawo
+  type: ss
+  server: 23.141.52.136
+  port: 25212
+  cipher: aes-128-gcm
+  password: a6bcc2f8-0526-465d-8254-6a0f852aba44
+  udp: true
+- name: 🇩🇪德国防失联vless
+  type: vless
+  server: de.jichang.pp.ua
+  port: 26261
+  uuid: 0a66dfee-7f0c-4a19-b2de-ba632facc32e
   udp: true
   tls: true
-  servername: lesnoy-cherdak.duckdns.org
-  sni: lesnoy-cherdak.duckdns.org
-  skip-cert-verify: false
-  network: grpc
-  grpc-opts:
-    grpc-service-name: vless-grpc-reality
+  servername: www.cloudflare.com
+  fingerprint: chrome
+  flow: xtls-rprx-vision
+  reality-opts:
+    public-key: w-7Zi8h9ZuTV9WKJdWr5x1HkOQWnrBorOqJIdgNsHRg
+    short-id: /
+- name: 🇩🇪德国防失联hy2
+  type: hysteria2
+  server: de.jichang.pp.ua
+  port: 56726
+  password: 0a66dfee-7f0c-4a19-b2de-ba632facc32e
+  udp: true
+  sni: www.cloudflare.com
+  skip-cert-verify: true
+- name: 🇰🇷韩国防失联vless
+  type: vless
+  server: kr.jichang.pp.ua
+  port: 26293
+  uuid: 0a66dfee-7f0c-4a19-b2de-ba632facc32e
+  udp: true
+  tls: true
+  servername: www.cloudflare.com
+  fingerprint: chrome
+  flow: xtls-rprx-vision
+  reality-opts:
+    public-key: 8-0RgqBcBIpT25wpGUwI5q8rIfiW_BT4BDoQTvL9L0U
+    short-id: /
+- name: 🇩🇪德国防失联hy2-2
+  type: hysteria2
+  server: kr.jichang.pp.ua
+  port: 20089
+  password: 0a66dfee-7f0c-4a19-b2de-ba632facc32e
+  udp: true
+  sni: www.cloudflare.com
+  skip-cert-verify: true
 proxy-groups:
 - name: PROXY
   type: select
   proxies:
-  - US-01-ss
-  - US-02-ss
-  - US-03-ss
-  - US-04-vless
-  - US-05-vless
-  - US-06-ss
-  - US-07-vless
-  - GB-08-ss
-  - GB-09-ss
-  - GB-10-ss
-  - GB-11-ss
-  - JP-12-ss
-  - JP-13-ss
-  - SG-14-vless
-  - TW-15-vless
-  - DIRECT
+  - NL-01-vless
+  - DE-01-vless
+  - SG-01-vless
+  - US-01-vless
+  - SG-02-vless
+  - DE-02-vless
+  - DE-03-vless
+  - SG-03-vless
+  - SG-04-vless
+  - SG-05-vless
+  - SG-06-vless
+  - SG-07-vless
+  - SG-08-vless
+  - SG-09-vless
+  - SG-10-vless
+  - 独享日本-07
+  - 独享马来-08
+  - 独享韩国or-05
+  - 独享韩国-06
+  - 🇰🇷kr-oracle
+  - 🇰🇷kr-oracle-wawo
+  - 🇩🇪德国防失联vless
+  - 🇩🇪德国防失联hy2
+  - 🇰🇷韩国防失联vless
+  - 🇩🇪德国防失联hy2-2
 rules:
 - MATCH,PROXY
