@@ -37,6 +37,16 @@ name: Test Clash nodes (real traffic)
 # 第三轮基线（run 47472347776）：40 测、27 个 HTTP 通过、UDP 仍是 0，全是
 # udp dns timeout (223.5.5.5)。第四轮（2026-12-05 12:25 用户拍板）：UDP 探针改 STUN，
 # 并加 Xray-core 交叉验证（见下）。
+# 第四轮结果（run 47479034441）：40 测、28 个 HTTP 通过、STUN 仍是 0
+#（两个 STUN 目标全部 timeout）；sing-box 交叉验证未跑成——v1.12.0 拒 xhttp。
+# 第五轮改用 Xray-core（XHTTP/XUDP 参考实现）做交叉验证。
+# 第五轮结果（run 47479537847，2026-12-05 12:25 用户拍板后的定论）：
+# 40 测、26 个 HTTP 通过、STUN 仍是 0；Xray-core 交叉验证：HTTP 通（204）、
+# STUN 同样 timeout。两套实现、两种探针（DNS/STUN）全部 UDP 超时，而 HTTP 正常，
+# 结论：这批 xhttp 节点服务器端不支持 UDP（大概率 Cloudflare 前置不转发 UDP）。
+# UDP 不再作为订阅更新的硬门槛：workflow 每次同时输出 clash-http.yaml
+#（HTTP 延迟最低的前 15 个），每日定时任务用它刷新订阅里的 15 个 SUB 节点；
+# WhatsApp 通话请用订阅里用户自给的 10 个非 xhttp 节点（VMess/hy2/VLESS-Reality）。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -640,9 +650,31 @@ jobs:
                   }
                   with open('clash.yaml', 'w') as f:
                       yaml.safe_dump(clash, f, allow_unicode=True, sort_keys=False)
+                  # HTTP-only 输出：UDP 不可用时，每日更新按 HTTP 延迟取前 15 个。
+                  #（2026-12-05 定论：这批 xhttp 节点服务器端不支持 UDP，UDP 不再是门槛。）
+                  http_items = []
+                  for j, (ms, n, p, rec) in enumerate(http_pass[:TARGET], 1):
+                      q = dict(p)
+                      q['name'] = f"{region_of(str(p.get('name', '')))}-{j:02d}-{p['type']}"
+                      http_items.append((ms, q))
+                  clash_http = {
+                      'port': 7890,
+                      'socks-port': 7891,
+                      'allow-lan': False,
+                      'mode': 'rule',
+                      'log-level': 'info',
+                      'external-controller': '127.0.0.1:9090',
+                      'dns': {'enable': True, 'ipv6': False, 'nameserver': ['223.5.5.5', '8.8.8.8']},
+                      'proxies': [q for _, q in http_items],
+                      'proxy-groups': [{'name': 'PROXY', 'type': 'select',
+                                        'proxies': [q['name'] for _, q in http_items] + ['DIRECT']}],
+                      'rules': ['MATCH,PROXY'],
+                  }
+                  with open('clash-http.yaml', 'w') as f:
+                      yaml.safe_dump(clash_http, f, allow_unicode=True, sort_keys=False)
                   out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': len(links),
                          'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
-                         'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP (STUN probe) + sing-box crosscheck on fastest node',
+                         'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP (STUN probe) + xray crosscheck on fastest node',
                          'xray_crosscheck': xray_cc,
                          'results': results,
                          'final_nodes': [{'name': q['name'], 'server': str(q.get('server')),
@@ -674,6 +706,8 @@ jobs:
                   json.dump(out, f, ensure_ascii=False, indent=2)
               with open('clash.yaml', 'w') as f:
                   f.write('# no nodes passed the test\n')
+              with open('clash-http.yaml', 'w') as f:
+                  f.write('# no nodes passed the test\n')
           PYEOF
           python3 -c "import ast; ast.parse(open('test_nodes.py').read()); print('script syntax ok')"
 
@@ -687,6 +721,7 @@ jobs:
           path: |
             test-result.json
             clash.yaml
+            clash-http.yaml
             test-mihomo.log
             test-mihomo-one.log
             xray-run.log
