@@ -11,66 +11,255 @@ dns:
   - 223.5.5.5
   - 8.8.8.8
 proxies:
-- name: rn-x-590777963
-  type: vless
-  server: rn.iping.ggff.net
+- type: vless
+  name: JP-01-vless
+  server: 185.200.66.193
   port: 443
-  uuid: dda9d36f-7be4-49bf-a126-080f74db6e4a
-  network: tcp
+  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
   udp: true
   tls: true
-  servername: iping.ggff.net
+  servername: jp3.yohototo.top
+  sni: jp3.yohototo.top
+  skip-cert-verify: false
   client-fingerprint: chrome
-  flow: xtls-rprx-vision
-  reality-opts:
-    public-key: viV_NqRUI4_aF0vTeNqyDvYbsMy-5t1wj5kxagV5ziA
-    short-id: 846c0f0d7d8dcb
-- name: mao.kipfelmao.de5.net
-  type: vless
-  server: mao.kipfelmao.de5.net
-  port: 443
-  uuid: 30610baf-4645-4c7b-9a22-0d0a0a79eab5
   network: ws
+  ws-opts:
+    path: /tyxyws
+- type: vless
+  name: JP-02-vless
+  server: 62.106.75.2
+  port: 443
+  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
   udp: true
   tls: true
-  servername: mao.kipfelmao.de5.net
-  skip-cert-verify: true
+  servername: jp3.yohototo.top
+  sni: jp3.yohototo.top
+  skip-cert-verify: false
   client-fingerprint: chrome
-  packet-encoding: xudp
+  network: ws
   ws-opts:
-    path: /api/v1/guests/profiles/5de14443985f/
-    headers:
-      Host: mao.kipfelmao.de5.net
-- name: Hong Kong 02 ss汐云
-  type: ss
-  server: 121.54.188.7
-  port: 26934
-  cipher: aes-256-gcm
-  password: vyrzxzt9yix5jocj
-  udp: true
-- name: JP-vip-327
-  type: trojan
-  server: win2loxfde0303.gggrelay.org
-  port: 34745
-  password: 57beeeb0-03fc-4fc9-94da-7604488a7134
-  udp: true
-  sni: nu3rb.supertoolify.com
-- name: HK-vip-119
-  type: trojan
-  server: hkdy1.mateflora.com
+    path: /tyxyws
+- type: vless
+  name: JP-03-vless
+  server: 62.106.75.37
   port: 443
-  password: 57beeeb0-03fc-4fc9-94da-7604488a7134
+  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
   udp: true
-  sni: psstatic.cdn.bcebos.com
+  tls: true
+  servername: jp3.yohototo.top
+  sni: jp3.yohototo.top
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /tyxyws
+- type: vless
+  name: JP-04-vless
+  server: 62.106.70.68
+  port: 443
+  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
+  udp: true
+  tls: true
+  servername: jp3.yohototo.top
+  sni: jp3.yohototo.top
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /tyxyws
+- type: vless
+  name: SG-05-vless
+  server: 43.170.8.95
+  port: 443
+  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
+  udp: true
+  tls: true
+  servername: jp3.yohototo.top
+  sni: jp3.yohototo.top
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /tyxyws
+    headers:
+      Host: jp3.yohototo.top
+- type: vless
+  name: SG-06-vless
+  server: 5.223.93.126
+  port: 8443
+  uuid: b69cf773-da16-486e-afce-a45b94f998b3
+  udp: true
+  tls: true
+  servername: senflarelink-node-wj1gsa.pages.dev
+  sni: senflarelink-node-wj1gsa.pages.dev
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /flow=fp=chrome
+    headers:
+      Host: senflarelink-node-wj1gsa.pages.dev
+- type: vless
+  name: SG-07-vless
+  server: 194.233.71.41
+  port: 8443
+  uuid: b69cf773-da16-486e-afce-a45b94f998b3
+  udp: true
+  tls: true
+  servername: senflarelink-node-wj1gsa.pages.dev
+  sni: senflarelink-node-wj1gsa.pages.dev
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /flow=fp=chrome
+    headers:
+      Host: senflarelink-node-wj1gsa.pages.dev
+- type: vless
+  name: JP-08-vless
+  server: 45.196.233.233
+  port: 8443
+  uuid: b69cf773-da16-486e-afce-a45b94f998b3
+  udp: true
+  tls: true
+  servername: senflarelink-node-wj1gsa.pages.dev
+  sni: senflarelink-node-wj1gsa.pages.dev
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /flow=fp=chrome
+    headers:
+      Host: senflarelink-node-wj1gsa.pages.dev
+- type: vless
+  name: JP-09-vless
+  server: 103.238.129.130
+  port: 443
+  uuid: 8fcbb453-717d-4b29-8645-7e195c8daa26
+  udp: true
+  tls: true
+  servername: xzf.wzs.cs.do
+  sni: xzf.wzs.cs.do
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /
+    headers:
+      Host: xzf.wzs.cs.do
+- type: vless
+  name: JP-10-vless
+  server: 139.162.91.182
+  port: 443
+  uuid: b4ec7f6b-b41e-4018-9f76-19204e138db9
+  udp: true
+  tls: true
+  servername: itunes.apple.com
+  sni: itunes.apple.com
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: k0o_QkU2gSE5m1a6tWbkkZ-Z28GTj30UHW8cHWCulzU
+    short-id: db1a5f5e
+  network: ws
+  ws-opts:
+    path: /ws
+    headers:
+      Host: itunes.apple.com
+- type: trojan
+  name: SG-11-trojan
+  server: matrix.phonicsindia.mobi
+  port: 48994
+  password: Z5lvhmLqSc
+  udp: true
+  tls: true
+  servername: m.microsoft.com
+  sni: m.microsoft.com
+  skip-cert-verify: false
+  client-fingerprint: chrome
+- type: trojan
+  name: SG-12-trojan
+  server: 173.234.15.84
+  port: 48994
+  password: Z5lvhmLqSc
+  udp: true
+  tls: true
+  servername: m.microsoft.com
+  sni: m.microsoft.com
+  skip-cert-verify: false
+  client-fingerprint: chrome
+- type: ss
+  name: JP-13-ss
+  server: a.xstupid.com
+  port: 443
+  password: nz5ZH0UdJ3ETvoF48hSwtxbp
+  cipher: aes-128-gcm
+  udp: true
+  tls: false
+  skip-cert-verify: false
+- type: ss
+  name: JP-14-ss
+  server: 84.247.155.196
+  port: 80
+  password: 3eOFeNssde7PYYMv
+  cipher: aes-256-gcm
+  udp: true
+  tls: false
+  skip-cert-verify: false
+- type: vless
+  name: US-15-vless
+  server: 170.114.52.2
+  port: 443
+  uuid: b19c62cc-f2c2-4895-aee1-978a0f58f8c8
+  udp: true
+  tls: true
+  servername: matrix.phonicsindia.mobi
+  sni: matrix.phonicsindia.mobi
+  skip-cert-verify: false
+  client-fingerprint: chrome
+  network: ws
+  ws-opts:
+    path: /
 proxy-groups:
 - name: PROXY
   type: select
   proxies:
-  - rn-x-590777963
-  - mao.kipfelmao.de5.net
-  - Hong Kong 02 ss汐云
-  - JP-vip-327
-  - HK-vip-119
+  - JP-01-vless
+  - JP-02-vless
+  - JP-03-vless
+  - JP-04-vless
+  - SG-05-vless
+  - SG-06-vless
+  - SG-07-vless
+  - JP-08-vless
+  - JP-09-vless
+  - JP-10-vless
+  - SG-11-trojan
+  - SG-12-trojan
+  - JP-13-ss
+  - JP-14-ss
+  - US-15-vless
   - DIRECT
+- name: AUTO
+  type: url-test
+  proxies:
+  - JP-01-vless
+  - JP-02-vless
+  - JP-03-vless
+  - JP-04-vless
+  - SG-05-vless
+  - SG-06-vless
+  - SG-07-vless
+  - JP-08-vless
+  - JP-09-vless
+  - JP-10-vless
+  - SG-11-trojan
+  - SG-12-trojan
+  - JP-13-ss
+  - JP-14-ss
+  - US-15-vless
+  url: http://www.gstatic.com/generate_204
+  interval: 300
+  tolerance: 50
 rules:
-- MATCH,PROXY
+- MATCH,AUTO
