@@ -43,7 +43,7 @@ jobs:
           POOL = 'pool.yaml'
           MIHOMO = './mihomo'
           TARGET = 15
-          MAX_TEST = 40
+          MAX_TEST = 150
           HTTP_TIMEOUT = 10
           UDP_TIMEOUT = 8
 
