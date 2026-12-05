@@ -21,11 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Download Mihomo (latest release)
+      - name: Download Mihomo (pinned version)
         run: |
-          TAG=$(curl -s https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          # 不查 releases/latest：runner 出口 IP 共享，匿名 API 经常触发限流。
+          # 版本号固定为已验证可用的 v1.19.34，需要升级时改这里即可。
+          TAG="v1.19.34"
           echo "mihomo tag: $TAG"
-          curl -fsSL -o mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-linux-amd64-${TAG}.gz"
+          curl -fsSL --retry 3 --retry-delay 5 -o mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-linux-amd64-${TAG}.gz"
           gzip -dc mihomo.gz > mihomo
           chmod +x mihomo
           ./mihomo -v
