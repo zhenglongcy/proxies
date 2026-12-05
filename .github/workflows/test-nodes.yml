@@ -4,15 +4,23 @@ name: Test Clash nodes (real traffic)
 # 在 GitHub-hosted runner 的干净网络上，用 Mihomo 对每个候选节点做真实流量测试，
 # 只把通过测试的节点写进 clash.yaml。替代本 VM 上测不准的检查（VM 出口透明代理会拦截直连）。
 # 通过标准 = HTTP 204 通过 + UDP 通过（WhatsApp 通话需要 UDP relay）。
+# 节点源（2026-12-05 起）：用户自己的订阅，存在仓库 secret USER_SUB_URL 里，
+# workflow 里只用 ${{ secrets.USER_SUB_URL }} 引用，订阅地址和 token 绝不写进仓库文件、
+# 日志或报告。订阅返回 base64，解码后是 vless 链接（xhttp + TLS，同一 UUID）。
 # 2026-12-05 修订：UDP 测试改为地区优先（先测 JP/HK/SG/TW/KR，再测其余），
 # 并给 JP/SG/HK/TW/KR 预留至少 5 个名额（runner 在美国，纯按延迟排会把日/新挤掉）；
 # UDP 延迟超过 3000ms 视为不通过（WhatsApp 通话太慢）；旗帜识别表扩到常见国家。
+# 双关通过的节点按 UDP 延迟从低到高取前 15 个。
 # UDP 办法：经 Mihomo SOCKS5 做 UDP ASSOCIATE，向 8.8.8.8:53 发 DNS 查询，
 # 收到带答案的 DNS 回包即证明 UDP 能经该节点中继到公网并返回。
 # 并行办法：只跑一个 Mihomo 实例，全部候选用 url-test 组批量测 HTTP 延迟
 # （Mihomo 原生并发测速）；HTTP 通过的再逐个切 PROXY 组做 UDP 验证。
 # （之前 12 个 Mihomo 实例并行的方案在 runner 上全军覆没：300 个候选 0 通过，
 # 几乎全部 10-60ms 内 http 000，疑似多实例抢端口/共享资源冲突，已废弃。）
+# xhttp 说明：Mihomo v1.19.34 支持 VLESS xhttp（network: xhttp + xhttp-opts），
+# 订阅链接里的 type=xhttp、mode=stream-one、extra 的 xPadding 参数按 mihomo 的
+# xhttp-opts 字段原样映射（path/host/mode/x-padding-*），不丢弃、不静默降级。
+# 写测试配置后先跑 mihomo -t 校验，xhttp 不支持会直接报错、不会静默出空结果。
 on:
   schedule:
     - cron: '30 23 * * *'
@@ -37,19 +45,24 @@ jobs:
           chmod +x mihomo
           ./mihomo -v
 
-      - name: Download free18 node pool
+      - name: Download user subscription pool
         run: |
-          curl -sL -o pool.yaml https://raw.githubusercontent.com/free18/v2ray/main/c.yaml
-          wc -l pool.yaml
+          # 节点源：用户自己的订阅（GitHub secret USER_SUB_URL）。只引用 secret，
+          # 绝不在日志里打印订阅地址；返回内容是 base64，解码后得 vless 链接。
+          curl -sL -o sub.b64 "${{ secrets.USER_SUB_URL }}"
+          base64 -d sub.b64 > user-sub.txt
+          N=$(grep -c '^vless://' user-sub.txt || true)
+          echo "subscription vless links: $N"
+          test "$N" -ge 1
           python3 -m pip install -q pyyaml
 
       - name: Write test script
         run: |
           cat > test_nodes.py << 'PYEOF'
-          import json, subprocess, time, sys, socket, random, struct, urllib.request
+          import json, subprocess, time, sys, socket, random, struct, urllib.request, urllib.parse
           import yaml
 
-          POOL = 'pool.yaml'
+          POOL = 'user-sub.txt'
           MIHOMO = './mihomo'
           TARGET = 15
           HTTP_TIMEOUT = 10
@@ -66,12 +79,18 @@ jobs:
                    '🇻🇳': 'VN', '🇲🇾': 'MY', '🇵🇭': 'PH', '🇷🇺': 'RU', '🇺🇦': 'UA', '🇳🇿': 'NZ',
                    '🇮🇪': 'IE', '🇳🇴': 'NO', '🇩🇰': 'DK', '🇫🇮': 'FI', '🇨🇿': 'CZ', '🇭🇺': 'HU',
                    '🇬🇷': 'GR', '🇵🇹': 'PT', '🇮🇱': 'IL', '🇦🇪': 'AE', '🇿🇦': 'ZA', '🇦🇷': 'AR',
-                   '🇨🇱': 'CL', '🇰🇿': 'KZ', '🇪🇬': 'EG', '🇳🇬': 'NG', '🇵🇰': 'PK', '🇧🇩': 'BD'}
+                   '🇨🇱': 'CL', '🇰🇿': 'KZ', '🇪🇬': 'EG', '🇳🇬': 'NG', '🇵🇰': 'PK', '🇧🇩': 'BD',
+                   '🇮🇸': 'IS', '🇲🇪': 'ME'}
           CTL = 'http://127.0.0.1:9090'
 
           def region_of(name):
               for f, code in FLAGS.items():
                   if f in name:
+                      return code
+              # 无旗帜的节点：从名字里的国家代码找，如 "SG 电信优选"
+              words = name.replace('[', ' ').replace(']', ' ').split()
+              for code in ('JP', 'HK', 'SG', 'TW', 'KR', 'US', 'GB', 'DE', 'FR', 'NL', 'AU', 'CA'):
+                  if code in words:
                       return code
               return 'XX'
 
@@ -82,6 +101,63 @@ jobs:
 
           def type_rank(t):
               return {'vless': 0, 'trojan': 1, 'ss': 2}[t]
+
+          def parse_vless(link):
+              """把订阅里的 vless:// 链接转成 Mihomo proxy dict。
+              xhttp 参数按 mihomo 的 xhttp-opts 原样映射，不丢弃。"""
+              try:
+                  u = urllib.parse.urlparse(link.strip())
+              except Exception:
+                  return None
+              if u.scheme != 'vless':
+                  return None
+              q = urllib.parse.parse_qs(u.query)
+              def one(k, default=''):
+                  v = q.get(k)
+                  return v[0] if v else default
+              uuid = urllib.parse.unquote(u.username or '')
+              server = u.hostname or ''
+              try:
+                  port = u.port
+              except ValueError:
+                  return None
+              if not uuid or not server or not port:
+                  return None
+              frag = urllib.parse.unquote(u.fragment or '')
+              extra = {}
+              try:
+                  extra = json.loads(one('extra', '{}'))
+              except Exception:
+                  extra = {}
+              if one('type', '') != 'xhttp':
+                  return None
+              xo = {
+                  'path': one('path', '/') or '/',
+
+                  'host': one('host', ''),
+                  'mode': one('mode', 'stream-one') or 'stream-one',
+                  'x-padding-obfs-mode': bool(extra.get('xPaddingObfsMode', False)),
+                  'x-padding-method': str(extra.get('xPaddingMethod', '')),
+                  'x-padding-placement': str(extra.get('xPaddingPlacement', '')),
+                  'x-padding-header': str(extra.get('xPaddingHeader', '')),
+                  'x-padding-key': str(extra.get('xPaddingKey', '')),
+              }
+              xo = {k: v for k, v in xo.items() if not (isinstance(v, str) and v == '')}
+              return {
+                  'name': frag or f'{server}:{port}',
+                  'type': 'vless',
+                  'server': server,
+                  'port': int(port),
+                  'uuid': uuid,
+                  'udp': True,
+                  'tls': True,
+                  'servername': one('sni', '') or one('host', server),
+                  'client-fingerprint': one('fp', 'chrome') or 'chrome',
+                  'alpn': ['h2'],
+                  'network': 'xhttp',
+                  'encryption': '',
+                  'xhttp-opts': xo,
+              }
 
           def api_get(path):
               try:
@@ -214,33 +290,23 @@ jobs:
                       pass
 
           def main():
-              pool = yaml.safe_load(open(POOL))
-              proxies = pool.get('proxies', []) if isinstance(pool, dict) else []
-              print(f"pool total: {len(proxies)}", flush=True)
+              links = [l.strip() for l in open(POOL) if l.strip().startswith('vless://')]
+              print(f"pool total: {len(links)}", flush=True)
               cands = []
               seen = set()
-              for p in proxies:
-                  if not isinstance(p, dict):
-                      continue
-                  if p.get('type') not in ('vless', 'trojan', 'ss'):
-                      continue
-                  if p.get('udp') is not True:
+              for link in links:
+                  p = parse_vless(link)
+                  if p is None:
                       continue
                   name = str(p.get('name', ''))
                   if any(b in name for b in BAD):
                       continue
-                  server = str(p.get('server', ''))
-                  port = p.get('port')
-                  if not server or not port:
-                      continue
-                  key = (p['type'], server, int(port))
+                  key = (p['type'], p['server'], p['port'],
+                         p.get('xhttp-opts', {}).get('path', ''), p.get('servername', ''))
                   if key in seen:
                       continue
                   seen.add(key)
-                  c = dict(p)
-                  if c.get('client-fingerprint') == 'unsafe':
-                      c['client-fingerprint'] = 'chrome'
-                  cands.append(c)
+                  cands.append(p)
               cands.sort(key=lambda p: (region_rank(region_of(str(p.get('name', '')))), type_rank(p['type'])))
               print(f"candidates after filter: {len(cands)}", flush=True)
               names = [f'cand-{i:03d}' for i in range(len(cands))]
@@ -270,6 +336,12 @@ jobs:
               }
               with open('test-config.yaml', 'w') as f:
                   yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+              chk = subprocess.run([MIHOMO, '-t', '-f', 'test-config.yaml'],
+                                   capture_output=True, text=True, timeout=30)
+              if chk.returncode != 0:
+                  raise RuntimeError('mihomo config test failed (xhttp unsupported?): '
+                                     + (chk.stdout + chk.stderr)[-800:])
+              print('mihomo config test ok (xhttp accepted)', flush=True)
               log_f = open('test-mihomo.log', 'w')
               proc = subprocess.Popen([MIHOMO, '-f', 'test-config.yaml'],
                                       stdout=log_f, stderr=subprocess.STDOUT)
@@ -370,7 +442,8 @@ jobs:
                       tested_names.add(item[1])
                       udp_check(item)
                   print(f"UDP passed: {len(passed)} (priority {priority_passed})", flush=True)
-                  passed.sort(key=lambda x: x[0])
+                  # 双关通过的按 UDP 延迟从低到高取前 TARGET 个
+                  passed.sort(key=lambda x: x[2])
                   final_items = []
                   for j, (ms, p, udp_ms) in enumerate(passed[:TARGET], 1):
                       q = dict(p)
@@ -391,7 +464,7 @@ jobs:
                   }
                   with open('clash.yaml', 'w') as f:
                       yaml.safe_dump(clash, f, allow_unicode=True, sort_keys=False)
-                  out = {'source': 'free18/v2ray c.yaml', 'pool_total': len(proxies),
+                  out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': len(links),
                          'candidates': len(cands), 'tested': len(results), 'passed': len(passed),
                          'method': 'single mihomo url-test for HTTP (all candidates at once) + per-node single-instance SOCKS5 for UDP',
                          'results': results,
@@ -417,7 +490,7 @@ jobs:
               main()
           except Exception as e:
               print(f"ERROR: {e}", flush=True)
-              out = {'source': 'free18/v2ray c.yaml', 'pool_total': 0, 'candidates': 0,
+              out = {'source': 'user subscription (secret USER_SUB_URL)', 'pool_total': 0, 'candidates': 0,
                      'tested': 0, 'passed': 0, 'results': [],
                      'final_nodes': [], 'error': str(e)}
               with open('test-result.json', 'w') as f:
