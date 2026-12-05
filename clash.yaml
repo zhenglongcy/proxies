@@ -388,7 +388,7 @@ proxies:
   flow: xtls-rprx-vision
   reality-opts:
     public-key: w-7Zi8h9ZuTV9WKJdWr5x1HkOQWnrBorOqJIdgNsHRg
-    short-id: /
+    short-id: ''
 - name: 🇩🇪德国防失联hy2
   type: hysteria2
   server: de.jichang.pp.ua
@@ -409,7 +409,7 @@ proxies:
   flow: xtls-rprx-vision
   reality-opts:
     public-key: 8-0RgqBcBIpT25wpGUwI5q8rIfiW_BT4BDoQTvL9L0U
-    short-id: /
+    short-id: ''
 - name: 🇩🇪德国防失联hy2-2
   type: hysteria2
   server: kr.jichang.pp.ua
