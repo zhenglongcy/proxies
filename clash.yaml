@@ -12,7 +12,7 @@ proxies:
   cipher: aes-128-gcm
   password: '20270101'
   udp: true
-- name: DE - zhuhai.uk
+- name: DE-01
   type: http
   server: 193.233.75.115
   port: 443
@@ -20,13 +20,13 @@ proxies:
   password: 'null'
   tls: true
   skip-cert-verify: true
-- name: TH - zhuhai.uk
+- name: TH-01
   type: socks5
   server: 151.246.108.69
   port: 42000
   username: h87527jJ
   password: fAgE2jqK
-- name: CA - zhuhai.uk
+- name: CA-01
   type: vmess
   server: 178.93.212.123
   port: 11371
@@ -35,7 +35,7 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
-- name: TR - zhuhai.uk
+- name: TR-01
   type: vless
   server: 6eceedt.tr2.safetunn.shop
   port: 443
@@ -47,49 +47,49 @@ proxies:
   reality-opts:
     public-key: oRR27NrdJGzUePePlioVeOrSjROlwzTDIqORVGZm4jY
     short-id: 35743ad235e9b7aa
-- name: CH - zhuhai.uk
+- name: CH-01
   type: ss
   server: 82.153.233.36
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: DE - zhuhai.uk 02
+- name: DE-02
   type: http
   server: 158.173.154.3
   port: 9002
   tls: true
   skip-cert-verify: true
-- name: CA - zhuhai.uk 02
+- name: CA-02
   type: ss
   server: 178.93.212.207
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: DE - zhuhai.uk 03
+- name: DE-03
   type: http
   server: 176.94.74.21
   port: 443
   tls: true
   skip-cert-verify: true
-- name: US - zhuhai.uk
+- name: US-01
   type: ss
   server: 62.169.132.9
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: IT - zhuhai.uk
+- name: IT-01
   type: ss
   server: 202.50.253.27
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: BE - zhuhai.uk
+- name: BE-01
   type: ss
   server: 188.191.111.49
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: US - zhuhai.uk 02
+- name: US-02
   type: vless
   server: 173.232.182.151
   port: 52014
@@ -101,31 +101,31 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: US - zhuhai.uk 03
+- name: US-03
   type: http
   server: 184.188.139.2
   port: 8090
   tls: true
   skip-cert-verify: true
-- name: FR - zhuhai.uk
+- name: FR-01
   type: http
   server: 82.64.255.151
   port: 443
   tls: true
   skip-cert-verify: true
-- name: FR - zhuhai.uk 02
+- name: FR-02
   type: http
   server: 84.235.228.156
   port: 443
   tls: true
   skip-cert-verify: true
-- name: DE - zhuhai.uk 04
+- name: DE-04
   type: ss
   server: 82.153.62.163
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: US - zhuhai.uk 04
+- name: US-04
   type: vmess
   server: 173.232.182.15
   port: 11371
@@ -134,13 +134,13 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
-- name: US - zhuhai.uk 05
+- name: US-05
   type: http
   server: 24.142.229.178
   port: 8090
   tls: true
   skip-cert-verify: true
-- name: SE - zhuhai.uk
+- name: SE-01
   type: vmess
   server: 151.247.88.69
   port: 11371
@@ -149,13 +149,13 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
-- name: MX - zhuhai.uk
+- name: MX-01
   type: socks5
   server: 144.225.47.8
   port: 42000
   username: Tek2x6av
   password: DJy1T0dt
-- name: SE - zhuhai.uk 02
+- name: SE-02
   type: vmess
   server: 151.247.88.62
   port: 1270
@@ -164,47 +164,47 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
-- name: DE - zhuhai.uk 05
+- name: DE-05
   type: ss
   server: 64.204.147.234
   port: 19999
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-- name: HK - zhuhai.uk
+- name: HK-01
   type: socks5
   server: 47.242.19.215
   port: 8899
   username: admin
   password: admin
-- name: HK - zhuhai.uk 02
+- name: HK-02
   type: socks5
   server: 2.26.204.46
   port: 31003
   username: socks
   password: pLBgZ2mOWDopvTI6CUWu5ZkI
-- name: JP - zhuhai.uk
+- name: JP-01
   type: socks5
   server: 101.36.104.239
   port: 10808
-- name: JP - zhuhai.uk 02
+- name: JP-02
   type: socks5
   server: 103.248.150.238
   port: 42000
   username: tB4vN7qP
   password: J5rM2xL9
-- name: SG - zhuhai.uk
+- name: SG-01
   type: socks5
   server: 66.80.2.252
   port: 62000
   username: usereb7d
   password: c0a34a
-- name: SG - zhuhai.uk 02
+- name: SG-02
   type: http
   server: 154.26.139.24
   port: 443
   tls: true
   skip-cert-verify: true
-- name: DE - zhuhai.uk 22
+- name: DE-06
   type: vless
   server: 82.153.62.52
   port: 52014
@@ -218,7 +218,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 23
+- name: DE-07
   type: vless
   server: 82.153.62.7
   port: 52014
@@ -232,7 +232,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 20
+- name: DE-08
   type: vless
   server: 82.153.62.25
   port: 52014
@@ -246,7 +246,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 16
+- name: DE-09
   type: vless
   server: 82.153.62.143
   port: 52014
@@ -260,7 +260,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 21
+- name: DE-10
   type: vless
   server: 82.153.62.43
   port: 52014
@@ -274,7 +274,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 15
+- name: DE-11
   type: vless
   server: 82.153.62.106
   port: 52014
@@ -288,7 +288,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 18
+- name: DE-12
   type: vless
   server: 82.153.62.170
   port: 52014
@@ -302,7 +302,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 19
+- name: DE-13
   type: vless
   server: 82.153.62.188
   port: 52014
@@ -316,7 +316,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 26
+- name: DE-14
   type: vless
   server: 170.62.194.104
   port: 443
@@ -330,7 +330,7 @@ proxies:
   reality-opts:
     public-key: 1hvOFOrLi0wFaffJzd_0VnH6XVQybLcCqDd_vatXM1A
     short-id: eb3f70d5c2adb308
-- name: DE - zhuhai.uk 24
+- name: DE-15
   type: vless
   server: 170.62.194.101
   port: 443
@@ -344,7 +344,7 @@ proxies:
   reality-opts:
     public-key: 1hvOFOrLi0wFaffJzd_0VnH6XVQybLcCqDd_vatXM1A
     short-id: eb3f70d5c2adb308
-- name: DE - zhuhai.uk 17
+- name: DE-16
   type: vless
   server: 82.153.62.16
   port: 52014
@@ -358,7 +358,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: DE - zhuhai.uk 25
+- name: DE-17
   type: vless
   server: 170.62.194.102
   port: 443
@@ -372,7 +372,7 @@ proxies:
   reality-opts:
     public-key: 1hvOFOrLi0wFaffJzd_0VnH6XVQybLcCqDd_vatXM1A
     short-id: eb3f70d5c2adb308
-- name: CH - zhuhai.uk 06
+- name: CH-02
   type: vless
   server: 82.153.233.70
   port: 52014
@@ -386,7 +386,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: CH - zhuhai.uk 05
+- name: CH-03
   type: vless
   server: 82.153.233.43
   port: 52014
@@ -400,7 +400,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: CH - zhuhai.uk 04
+- name: CH-04
   type: vless
   server: 82.153.233.25
   port: 52014
@@ -414,7 +414,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: SE - zhuhai.uk 08
+- name: SE-03
   type: vless
   server: 151.247.88.70
   port: 52014
@@ -428,7 +428,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: SE - zhuhai.uk 07
+- name: SE-04
   type: vless
   server: 151.247.88.25
   port: 52014
@@ -442,7 +442,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: BE - zhuhai.uk 05
+- name: BE-02
   type: vless
   server: 188.191.111.47
   port: 52014
@@ -456,7 +456,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: SE - zhuhai.uk 06
+- name: SE-05
   type: vless
   server: 151.247.88.16
   port: 52014
@@ -475,52 +475,52 @@ proxy-groups:
   type: select
   proxies:
   - 到期时间：2027-01-01
-  - DE - zhuhai.uk
-  - TH - zhuhai.uk
-  - CA - zhuhai.uk
-  - TR - zhuhai.uk
-  - CH - zhuhai.uk
-  - DE - zhuhai.uk 02
-  - CA - zhuhai.uk 02
-  - DE - zhuhai.uk 03
-  - US - zhuhai.uk
-  - IT - zhuhai.uk
-  - BE - zhuhai.uk
-  - US - zhuhai.uk 02
-  - US - zhuhai.uk 03
-  - FR - zhuhai.uk
-  - FR - zhuhai.uk 02
-  - DE - zhuhai.uk 04
-  - US - zhuhai.uk 04
-  - US - zhuhai.uk 05
-  - SE - zhuhai.uk
-  - MX - zhuhai.uk
-  - SE - zhuhai.uk 02
-  - DE - zhuhai.uk 05
-  - HK - zhuhai.uk
-  - HK - zhuhai.uk 02
-  - JP - zhuhai.uk
-  - JP - zhuhai.uk 02
-  - SG - zhuhai.uk
-  - SG - zhuhai.uk 02
-  - DE - zhuhai.uk 22
-  - DE - zhuhai.uk 23
-  - DE - zhuhai.uk 20
-  - DE - zhuhai.uk 16
-  - DE - zhuhai.uk 21
-  - DE - zhuhai.uk 15
-  - DE - zhuhai.uk 18
-  - DE - zhuhai.uk 19
-  - DE - zhuhai.uk 26
-  - DE - zhuhai.uk 24
-  - DE - zhuhai.uk 17
-  - DE - zhuhai.uk 25
-  - CH - zhuhai.uk 06
-  - CH - zhuhai.uk 05
-  - CH - zhuhai.uk 04
-  - SE - zhuhai.uk 08
-  - SE - zhuhai.uk 07
-  - BE - zhuhai.uk 05
-  - SE - zhuhai.uk 06
+  - DE-01
+  - TH-01
+  - CA-01
+  - TR-01
+  - CH-01
+  - DE-02
+  - CA-02
+  - DE-03
+  - US-01
+  - IT-01
+  - BE-01
+  - US-02
+  - US-03
+  - FR-01
+  - FR-02
+  - DE-04
+  - US-04
+  - US-05
+  - SE-01
+  - MX-01
+  - SE-02
+  - DE-05
+  - HK-01
+  - HK-02
+  - JP-01
+  - JP-02
+  - SG-01
+  - SG-02
+  - DE-06
+  - DE-07
+  - DE-08
+  - DE-09
+  - DE-10
+  - DE-11
+  - DE-12
+  - DE-13
+  - DE-14
+  - DE-15
+  - DE-16
+  - DE-17
+  - CH-02
+  - CH-03
+  - CH-04
+  - SE-03
+  - SE-04
+  - BE-02
+  - SE-05
 rules:
 - MATCH,PROXY
